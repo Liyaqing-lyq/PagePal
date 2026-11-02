@@ -60,6 +60,8 @@ image2video_model = _env("IMAGE2VIDEO_MODEL", "doubao-seedance-1.0-lite-i2v")
 tts_api_url = _env("TTS_API_URL")
 tts_api_key = _env("TTS_API_KEY", _env("LLM_API_KEY"))
 tts_model = _env("TTS_MODEL", "FunAudioLLM/CosyVoice2-0.5B")
+# 绘本朗读整体语速：画面只有 5 秒，旁白偏长时靠语速压缩观感
+tts_speed = float(_env("TTS_SPEED", "1.15"))
 voice_clone_tts_api_url = _env("VOICE_CLONE_TTS_API_URL", _env("TTS_API_URL"))
 enroll_server_url = _env("ENROLL_SERVER_URL")
 
@@ -77,7 +79,9 @@ asr_ws_server_url = _env("ASR_WS_SERVER_URL")
 # Embedding（视频索引向量化；未配置时检索自动退化为纯 BM25）
 embedding_url = _env("EMBEDDING_URL")
 embedding_api_key = _env("EMBEDDING_API_KEY")
-embedding_model = _env("EMBEDDING_MODEL", "text-embedding-v3")
+embedding_model = _env("EMBEDDING_MODEL", "BAAI/bge-m3")
+# 语义相似度绝对门槛：低于此值判定"书里没提到"，防幻觉第一道闸
+embedding_sim_floor = float(_env("EMBEDDING_SIM_FLOOR", "0.42"))
 
 # 视觉检测服务（SAM 分割 + 开放词汇检测，本地推理服务）
 detection_url = _env("DETECTION_URL")

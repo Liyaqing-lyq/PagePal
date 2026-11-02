@@ -201,6 +201,7 @@
       <div class="ask-row">
         <input id="qa-input" placeholder="例如：小熊为什么把床变成船？">
         <button class="primary" id="qa-send">提问</button>
+        <button id="qa-mic" title="用嘴巴问（浏览器语音识别）">🎤</button>
       </div>
       <div id="qa-answer"></div>
       <div class="src-list" id="qa-sources"></div>
@@ -509,3 +510,52 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
 </script>
 </body>
 </html>
+<script>
+/* 语音提问：优先浏览器原生识别（零后端延迟，热链路演示最直观），
+   不支持时退回 MediaRecorder 录音交给后端 /api/asr。 */
+(function () {
+  const mic = document.getElementById("qa-mic");
+  if (!mic) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, recording = false;
+
+  if (SR) {
+    rec = new SR();
+    rec.lang = "zh-CN";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e) => {
+      let txt = "";
+      for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript;
+      document.getElementById("qa-input").value = txt.trim();
+      if (e.results[e.results.length - 1].isFinal) {
+        mic.textContent = "🎤";
+        mic.classList.remove("on");
+        recording = false;
+        askQuestion();          // 说完直接问，端到端延迟最低
+      }
+    };
+    rec.onerror = () => { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; };
+    rec.onend = () => { if (recording) { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; } };
+  }
+
+  mic.addEventListener("click", () => {
+    if (recording) { try { rec.stop(); } catch (e) {} return; }
+    if (rec) {
+      try {
+        rec.start();
+        recording = true;
+        mic.textContent = "● 听";
+        mic.classList.add("on");
+        return;
+      } catch (e) {}
+    }
+    mic.textContent = "浏览器不支持语音";
+    setTimeout(() => (mic.textContent = "🎤"), 1800);
+  });
+})();
+</script>
+<style>
+  #qa-mic { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  #qa-mic.on { background: #ffe8e8; border-color: #ff9b9b; color: #d33; }
+</style>

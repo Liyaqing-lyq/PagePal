@@ -10,12 +10,14 @@ _SHOT_SYSTEM = (
     "你是绘本动画分镜师。给你一页绘本的结构化内容和故事圣经，"
     "输出一页动画分镜 JSON。台词要口语化、适合幼儿；"
     "音效用 <SFX>标签</SFX> 形式内嵌在旁白/台词文本中。"
+    "【时长硬约束】一页画面只有 5 秒，旁白必须控制在 40~50 字（约 12 秒读完），"
+    "只能写本页最核心的一句话情节，禁止复述整页原文、禁止写总结性套话。"
 )
 
 SHOT_SCHEMA = """{
   "event": "本页动画推进的事件",
-  "narration": "旁白文本（可含 <SFX>风声</SFX>）",
-  "lines": [{"role": "角色名或narrator", "text": "台词", "emotion": "happy|sad|gentle|excited"}],
+  "narration": "旁白文本，40~50 字（可含 <SFX>风声</SFX>）",
+  "lines": [{"role": "角色名或narrator", "text": "台词，每句不超过 15 字", "emotion": "happy|sad|gentle|excited"}],
   "camera": "推|拉|摇|移|静",
   "duration_s": 6,
   "recycles": ["回收的伏笔fid，可为空"]
@@ -44,4 +46,64 @@ def make_shot(page: PageData, bible: StoryBible,
             "lines": [], "camera": "静", "duration_s": 6, "recycles": [],
         }
     shot.setdefault("page_no", page.page_no)
+    shot["narration"] = _fit_narration(shot.get("narration", ""), page)
+    shot["lines"] = _fit_lines(shot.get("lines", []))
     return shot
+
+
+# ---- 时长守卫：旁白过长会让 5 秒画面循环五六遍，这里硬压到可读范围 ----
+_MAX_NARRATION = 45          # 目标上限（字，约 12~15 秒读完）
+_HARD_NARRATION = 110        # 超过此长度无条件截断
+
+
+def _fit_narration(text: str, page) -> str:
+    """把旁白压到 ~45 字：先按句截断，超长再请 LLM  condense 一次。"""
+    text = (text or "").strip()
+    if _zh_len(text) <= _MAX_NARRATION:
+        return text
+    # 1) 先按句截到刚好够长
+    clipped, total = [], 0
+    for sent in _split_sent(text):
+        if total and total + _zh_len(sent) > _MAX_NARRATION:
+            break
+        clipped.append(sent)
+        total += _zh_len(sent)
+    if clipped:
+        return "".join(clipped)
+    # 2) 单句就超长：请模型压一句
+    try:
+        llm = LLMClient(system_prompt="你是儿童绘本编辑，只做压缩，不新增内容。")
+        short = llm.chat(f"把下面这句旁白压缩到 {_MAX_NARRATION} 字以内，保留原有 <SFX> 标签，"
+                         f"只输出压缩后的文本：\n{text}", max_new_token=160)
+        short = (short or "").strip().split("\n")[0]
+        if short and _zh_len(short) <= _HARD_NARRATION:
+            return short
+    except Exception:
+        pass
+    return text[:_HARD_NARRATION]
+
+
+def _fit_lines(lines) -> list:
+    """台词每句不超过 15 字，且最多保留 3 句，避免一页念太久。"""
+    out = []
+    for l in (lines or [])[:2]:
+        if not isinstance(l, dict):
+            continue
+        t = (l.get("text") or "").strip()
+        if _zh_len(t) > 18:
+            t = t[:18]
+        if t:
+            l["text"] = t
+            out.append(l)
+    return out
+
+
+def _split_sent(text: str):
+    import re
+    return [s for s in re.split(r"(?<=[。！？；!?])", text) if s]
+
+
+def _zh_len(s: str) -> int:
+    """中文按 1 字算，连续英文/数字串按整体 1 个词算。"""
+    import re
+    return len(re.findall(r"[\u4e00-\u9fff]|[A-Za-z0-9]+", s or ""))

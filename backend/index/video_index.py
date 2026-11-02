@@ -20,6 +20,7 @@ class VideoIndex:
         self.segments: Dict[str, List[VideoSegment]] = {}
         self._bm25: Dict[str, BM25Okapi] = {}
         self._embeddings: Dict[str, List[List[float]]] = {}
+        self._q_vec_cache: Dict[tuple, List[float]] = {}
 
     # ---------- 构建 ----------
     def rebuild(self, book_id: str, segments: List[VideoSegment]):
@@ -49,7 +50,10 @@ class VideoIndex:
             segments = [VideoSegment(**r) for r in raw]
             self.segments[book_id] = segments
             self._bm25[book_id] = self._build_bm25(segments)
-            self._embeddings[book_id] = []
+            # 语义路也一并恢复：否则重启后只剩词项召回，
+            # "这个故事发生在什么时候"这类问法会直接掉进无证据降级
+            self._embeddings[book_id] = (self._build_embeddings(segments)
+                                         if len(segments) <= 40 else [])
             return True
         except Exception:
             return False
@@ -89,6 +93,23 @@ class VideoIndex:
         for ranks in (bm25_ranks, vec_ranks):
             for rank, sid in enumerate(ranks):
                 scores[sid] = scores.get(sid, 0.0) + 1.0 / (config.retrieval_rrf_k + rank + 1)
+        if not scores:
+            # 两路都空时的字面兜底：关键词子串命中，宁可召回弱也不要"无证据"
+            scores = dict(self._keyword_hits(book_id, query))
+
+        # 语义分：绘本语料小，RRF 归一化后名次差异被压平，排序主要由语义决定
+        sims = self._query_sims(book_id, query)
+        if sims:
+            # 绝对门槛：语义上完全不沾边（如"书里有没有恐龙"）直接判无证据，
+            # 这是"宁可无答、不可幻觉"的第一道闸
+            if max(sims.values()) < config.embedding_sim_floor:
+                return []
+            max_rrf = max(scores.values()) or 1.0
+            fused = {}
+            for sid in set(scores) | set(sims):
+                fused[sid] = (0.35 * (scores.get(sid, 0.0) / max_rrf)
+                              + 0.65 * sims.get(sid, 0.0))
+            scores = fused
 
         ordered = sorted(scores.items(), key=lambda kv: -kv[1])
         top = [(seg_map[sid], sc) for sid, sc in ordered
@@ -100,20 +121,37 @@ class VideoIndex:
 
     # ---------- 内部 ----------
     def _segment_text(self, s: VideoSegment) -> str:
-        return " ".join(filter(None, [s.caption, s.vlm_scene, s.asr_transcript]))
+        """参与检索的文本：去掉音效标记与结构化残留，避免噪声词进语料。"""
+        import re as _re
+        t = " ".join(filter(None, [s.caption, s.vlm_scene, s.asr_transcript]))
+        t = _re.sub(r"<SFX>.*?</SFX>", " ", t, flags=_re.S)
+        t = _re.sub(r"[{}\[\]'\"<>/\\]", " ", t)
+        t = _re.sub(r"vlm_description|bbox|region_type", " ", t)
+        return _re.sub(r"\s+", " ", t).strip()
 
     def _build_bm25(self, segments: List[VideoSegment]) -> BM25Okapi:
         corpus = [list(jieba.cut_for_search(self._segment_text(s))) for s in segments]
         return BM25Okapi(corpus) if corpus else BM25Okapi([["空"]])
 
     def _bm25_search(self, book_id, query, k) -> List[str]:
+        """词项召回。
+
+        坑：绘本通常只有 3~10 段，语料极小时 BM25 的 IDF 会变成负数，
+        早先按 scores > 0 过滤会把全部候选丢光（表现为"什么都检索不到"）。
+        这里改成按最高分的相对比例截断，短书也能稳定召回。
+        """
         if book_id not in self._bm25:
             return []
-        tokens = list(jieba.cut_for_search(query))
+        import jieba
+        tokens = [t for t in jieba.cut_for_search(query) if t.strip()]
         scores = self._bm25[book_id].get_scores(tokens)
         ids = [s.segment_id for s in self.segments[book_id]]
-        return [ids[i] for i in sorted(range(len(scores)), key=lambda i: -scores[i])[:k]
-                if scores[i] > 0]
+        ranked = sorted(range(len(scores)), key=lambda i: -scores[i])
+        if not ranked:
+            return []
+        best = scores[ranked[0]]
+        floor = max(best * 0.35, 1e-6) if best > 0 else best * 2
+        return [ids[i] for i in ranked[:k] if scores[i] >= floor]
 
     def _build_embeddings(self, segments: List[VideoSegment]) -> List[List[float]]:
         if not config.embedding_url or config.embedding_url == "xxxx":
@@ -129,6 +167,32 @@ class VideoIndex:
             return [d["embedding"] for d in resp["data"]]
         except Exception:
             return []
+
+    def _query_sims(self, book_id, query) -> Dict[str, float]:
+        """查询向量与所有段的余弦相似度；向量不可用时返回空 dict。"""
+        emb = self._embeddings.get(book_id) or []
+        if not emb:
+            return {}
+        # 同一句话反复问（小朋友常这样）不再重复调 embedding
+        ck = (book_id, query.strip())
+        if ck in self._q_vec_cache:
+            q = self._q_vec_cache[ck]
+        else:
+            import requests
+            try:
+                resp = requests.post(
+                    config.embedding_url,
+                    headers={"Authorization": f"Bearer {config.embedding_api_key}"},
+                    json={"model": config.embedding_model, "input": [query]}, timeout=30,
+                ).json()
+                q = resp["data"][0]["embedding"]
+            except Exception:
+                return {}
+            if len(self._q_vec_cache) > 200:
+                self._q_vec_cache.clear()
+            self._q_vec_cache[ck] = q
+        return {self.segments[book_id][i].segment_id: _cosine(q, e)
+                for i, e in enumerate(emb)}
 
     def _vector_search(self, book_id, query, k) -> List[str]:
         emb = self._embeddings.get(book_id) or []
@@ -165,3 +229,19 @@ def get_index() -> VideoIndex:
     if _index is None:
         _index = VideoIndex()
     return _index
+
+
+def _keyword_hits(index, book_id, query):
+    """字面兜底召回：query 的中文词/2-gram 直接出现在段文本里即算命中。"""
+    import re
+    segs = index.segments.get(book_id) or []
+    toks = [t for t in re.findall(r"[\u4e00-\u9fff]{2,}", query or "")]
+    toks += [query[i:i + 2] for i in range(len(query) - 1)
+             if re.match(r"[\u4e00-\u9fff]{2}", query[i:i + 2])]
+    hits = []
+    for s in segs:
+        text = index._segment_text(s)
+        n = sum(1 for t in set(toks) if t in text)
+        if n:
+            hits.append((s.segment_id, 0.4 * n))
+    return sorted(hits, key=lambda kv: -kv[1])

@@ -14,14 +14,17 @@ _NORMALIZE = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
               f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS},format=yuv420p")
 
 
-def merge(shots: List[Tuple], out_dir: Path) -> Optional[Path]:
-    """shots: [(page, shot, clip_path, audio_path), ...]"""
+def merge(shots: List[Tuple], out_dir: Path, fade: bool = True) -> Optional[Path]:
+    """shots: [(page, shot, clip_path, audio_path), ...]
+
+    fade=True 时每页首尾各加 0.5s 黑场淡入淡出，避免翻页硬切。
+    """
     if not ffmpeg_available():
         return None
     final = out_dir / "final.mp4"
     page_files = []
     for page, shot, clip, audio in shots:
-        merged = _mux(clip, audio, out_dir, page.page_no)
+        merged = _mux(clip, audio, out_dir, page.page_no, fade=fade)
         if merged:
             page_files.append(merged)
     if not page_files:
@@ -31,13 +34,24 @@ def merge(shots: List[Tuple], out_dir: Path) -> Optional[Path]:
     return _concat(page_files, final)
 
 
-def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, page_no: int) -> Optional[Path]:
+def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, page_no: int,
+         fade: bool = True) -> Optional[Path]:
     """单页：视频 + 音轨合并。图生视频与本地动效规格不一，这里统一到同一画布。"""
     if clip is None or not Path(clip).exists():
         return None
     target = out_dir / "merged" / f"p{page_no:03d}.mp4"
     target.parent.mkdir(parents=True, exist_ok=True)
     has_audio = bool(audio and Path(audio).exists())
+    dur = _wav_duration(audio) if has_audio else 0.0
+
+    # 翻页转场：首尾黑场淡入淡出，时长按本页音轨算
+    vf = _NORMALIZE
+    af = "anull"
+    if fade and dur > 1.6:
+        vf += f",fade=t=in:st=0:d=0.5,fade=t=out:st={max(dur - 0.7, 0.6):.2f}:d=0.5"
+        af = f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(dur - 0.5, 0.4):.2f}:d=0.4"
+    elif fade:
+        vf += ",fade=t=in:st=0:d=0.3"
 
     cmd = [ffmpeg_exe(), "-y"]
     if has_audio:
@@ -45,9 +59,10 @@ def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, page_no: in
         cmd += ["-stream_loop", "-1", "-i", str(clip), "-i", str(audio)]
     else:
         cmd += ["-i", str(clip)]
-    cmd += ["-vf", _NORMALIZE, "-c:v", "libx264", "-preset", "fast", "-crf", "20"]
+    cmd += ["-vf", vf, "-c:v", "libx264", "-preset", "fast", "-crf", "20"]
     if has_audio:
-        cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "128k", "-shortest"]
+        cmd += ["-af", af, "-map", "0:v:0", "-map", "1:a:0",
+                "-c:a", "aac", "-b:a", "128k", "-shortest"]
     else:
         cmd += ["-an", "-t", "5"]
     cmd += [str(target)]
@@ -76,3 +91,13 @@ def _concat(files: List, target: Path) -> Optional[Path]:
         return target
     except Exception:
         return None
+
+
+def _wav_duration(path) -> float:
+    """读 wav 时长（秒）；读不出来返回 0，调用方按无转场处理。"""
+    try:
+        import wave
+        with wave.open(str(path)) as w:
+            return w.getnframes() / float(w.getframerate() or 16000)
+    except Exception:
+        return 0.0

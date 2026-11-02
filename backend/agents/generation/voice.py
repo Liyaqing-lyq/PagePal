@@ -23,6 +23,14 @@ EMOTION_PROMPT = {
     "excited": "兴奋期待的语气",
 }
 
+# 情绪对语速的微调，叠在全局语速之上
+EMOTION_SPEED = {"excited": 1.06, "happy": 1.05, "sad": 0.94, "gentle": 0.98}
+
+
+def _speed_for(emotion_key: str = "") -> float:
+    base = getattr(config, "tts_speed", 1.15) or 1.0
+    return round(base * EMOTION_SPEED.get(emotion_key, 1.0), 3)
+
 _SFX_RE = re.compile(r"(<SFX>)(.*?)(</SFX>)", re.DOTALL)
 _tts_client = None
 _sfx_gen = None
@@ -39,7 +47,11 @@ def _get_tts():
 
 
 def _get_sfx():
+    """音效生成器；端点没配就返回 None，直接走本地合成，不打无效请求日志。"""
     global _sfx_gen
+    url = config.text2audio_url or ""
+    if not url.startswith(("http://", "https://")) or "xxxx" in url:
+        return None
     if _sfx_gen is None:
         _sfx_gen = AudioGenerator(config.text2audio_url,
                                   config.text2audio_api_key,
@@ -119,9 +131,10 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
         out = audio_dir / f"line_{len(clips):02d}.wav"
         spoken = False
         if _tts_ready():
-            emotion = EMOTION_PROMPT.get(line.get("emotion", ""), "")
+            emotion_key = line.get("emotion", "")
             spoken = _cloud_tts(spoken_text, out, role,
-                                emotion=emotion,
+                                emotion=EMOTION_PROMPT.get(emotion_key, ""),
+                                speed=_speed_for(emotion_key),
                                 narrator_voice=narrator_voice)
         if not spoken:
             spoken = _edge_tts(spoken_text, out,
@@ -134,7 +147,7 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
 
 
 def _cloud_tts(text: str, out: Path, role: str = "narrator", emotion: str = "",
-               narrator_voice: Optional[str] = None) -> bool:
+               speed: float | None = None, narrator_voice: Optional[str] = None) -> bool:
     """云端 TTS：按角色选音色，按情绪调语速；家长克隆音色优先覆盖旁白。"""
     gen = _get_tts()
     if gen is None:
@@ -147,7 +160,8 @@ def _cloud_tts(text: str, out: Path, role: str = "narrator", emotion: str = "",
             voice = voice_for_role(role)
         if hasattr(gen, "with_voice"):
             gen = gen.with_voice(voice)
-        return bool(gen.infer_text(text, output_file=str(out), emotion=emotion))
+        return bool(gen.infer_text(text, output_file=str(out), emotion=emotion,
+                                   speed=speed))
     except Exception as e:
         print(f"[voice] 云端 TTS 失败: {e}")
         return False
@@ -172,7 +186,8 @@ def _render_narration(text: str, is_sfx: bool, idx: int, audio_dir: Path,
     if not is_speakable(clean):
         return _silence(out)  # 读不出来的旁白用短静音占位，时间轴不乱
     if _tts_ready():
-        if _cloud_tts(clean, out, role="narrator", narrator_voice=narrator_voice):
+        if _cloud_tts(clean, out, role="narrator", speed=_speed_for(),
+                      narrator_voice=narrator_voice):
             return out
     if _edge_tts(clean, out):
         return out

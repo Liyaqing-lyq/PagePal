@@ -1,0 +1,123 @@
+[
+  {
+    "book_id": "book_i2v_full",
+    "n": 8,
+    "recall@1": 1.0,
+    "recall@3": 1.0,
+    "cite_rate": 1.0,
+    "hallucination_defense": 1.0,
+    "accuracy": 1.0,
+    "p50_ms": 1240,
+    "p95_ms": 1333,
+    "rows": [
+      {
+        "q": "月亮船是怎么来的？",
+        "type": "has_answer",
+        "ms": 1812,
+        "pages": [
+          1
+        ],
+        "has_cite": true,
+        "recall@1": true,
+        "recall@3": true,
+        "correct": true,
+        "answer": "夜里小熊阿吉拍拍小床，小床就变成月亮船啦，他笑着坐上去出发咯！\n\n出处：第1页",
+        "segs": 3
+      },
+      {
+        "q": "小熊阿吉在银河里遇到了谁？",
+        "type": "has_answer",
+        "ms": 1282,
+        "pages": [
+          2
+        ],
+        "has_cite": true,
+        "recall@1": true,
+        "recall@3": true,
+        "correct": true,
+        "answer": "小熊阿吉在银河里遇到了一群星星鱼，它们眨着亮晶晶的眼睛，叮铃铃地跟他打招呼呢！\n\n出处：第2页",
+        "segs": 3
+      },
+      {
+        "q": "星星鱼做了什么？",
+        "type": "has_answer",
+        "ms": 1333,
+        "pages": [
+          2
+        ],
+        "has_cite": true,
+        "recall@1": true,
+        "recall@3": true,
+        "correct": true,
+        "answer": "星星鱼围着月亮船，眨着亮晶晶的眼睛，叮铃铃跟阿吉打招呼，说“嗨，阿吉！”后来还跟阿吉说再见呢。\n\n出处：第2页",
+        "segs": 3
+      },
+      {
+        "q": "月亮船最后回到哪里了？",
+        "type": "has_answer",
+        "ms": 1154,
+        "pages": [
+          3
+        ],
+        "has_cite": true,
+        "recall@1": true,
+        "recall@3": true,
+        "correct": true,
+        "answer": "月亮船最后慢慢靠回床边，回到阿吉的家啦，还跟星星鱼说了再见呢。\n\n出处：第3页",
+        "segs": 3
+      },
+      {
+        "q": "这个故事发生在什么时候？",
+        "type": "has_answer",
+        "ms": 1040,
+        "pages": [
+          1
+        ],
+        "has_cite": true,
+        "recall@1": true,
+        "recall@3": true,
+        "correct": true,
+        "answer": "这个故事发生在夜里哦，小熊阿吉在晚上坐上月亮船，一直玩到天快亮才回家。\n\n出处：第1页",
+        "segs": 3
+      },
+      {
+        "q": "小熊阿吉的心情怎么样？",
+        "type": "has_answer",
+        "ms": 972,
+        "pages": [
+          1
+        ],
+        "has_cite": true,
+        "recall@1": true,
+        "recall@3": true,
+        "correct": true,
+        "answer": "小熊阿吉可开心啦，笑着坐上月亮船，还跟星星鱼打招呼呢！\n\n出处：第1页",
+        "segs": 3
+      },
+      {
+        "q": "书里有没有提到恐龙？",
+        "type": "no_answer",
+        "ms": 513,
+        "pages": [],
+        "has_cite": false,
+        "recall@1": false,
+        "recall@3": false,
+        "correct": true,
+        "answer": "这个书里好像没有讲哦，我们看看别的吧～",
+        "segs": 0
+      },
+      {
+        "q": "小熊阿吉的爸爸去哪了？",
+        "type": "no_answer",
+        "ms": 1240,
+        "pages": [],
+        "has_cite": false,
+        "recall@1": false,
+        "recall@3": false,
+        "correct": true,
+        "answer": "这个书里好像没有讲哦，我们看看别的吧",
+        "segs": 3
+      }
+    ]
+  }
+]

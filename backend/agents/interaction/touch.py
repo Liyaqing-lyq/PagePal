@@ -18,7 +18,7 @@ def identify(book_id: str, page_no: int, image_path: str,
              x: float, y: float, time_s: Optional[float] = None) -> TouchResult:
     regions = _detect_regions(image_path)
     hit = _match_point(regions, x, y)
-    if hit is not None:
+    if hit is not None and hit.get("name"):
         return TouchResult(
             page_no=page_no, region=Region(bbox=hit["bbox"],
                                            region_type=hit.get("type", "object"),
@@ -33,17 +33,40 @@ def identify(book_id: str, page_no: int, image_path: str,
 
 
 # ---------- 主路：检测服务 ----------
+# 同一张图的检测结果缓存，避免小朋友反复点同一页时重复调模型
+_REGION_CACHE: dict = {}
+
+
 def _detect_regions(image_path: str):
-    """GET {DETECTION_URL}/detect?image=... -> [{bbox, type, name, confidence}]
-    bbox 归一化 [x, y, w, h]。服务未配置/不可达返回空。"""
-    if not config.detection_url or config.detection_url == "xxxx":
-        return []
+    """三级检测：外部服务 -> 本地 OpenCV 提议+开放词汇命名 -> 空（交给 VLM 兜底）。
+    bbox 归一化 [x, y, w, h]。"""
     try:
-        resp = requests.get(f"{config.detection_url.rstrip('/')}/detect",
-                            params={"image": image_path}, timeout=15)
-        return resp.json().get("regions", [])
+        key = (str(image_path), Path(image_path).stat().st_mtime)
     except Exception:
-        return []
+        key = (str(image_path), 0)
+    if key in _REGION_CACHE:
+        return _REGION_CACHE[key]
+
+    regions = []
+    # 1) 外部检测服务（比赛若提供 SAM/开放词汇服务则优先）
+    if config.detection_url and config.detection_url != "xxxx":
+        try:
+            resp = requests.get(f"{config.detection_url.rstrip('/')}/detect",
+                                params={"image": image_path}, timeout=15)
+            regions = resp.json().get("regions", []) or []
+        except Exception:
+            regions = []
+    # 2) 本地内置检测主路：区域提议 + 一次 VL 批量命名，零额外模型依赖
+    if not regions:
+        try:
+            from backend.services.detector import detect
+            regions = detect(image_path) or []
+        except Exception as e:
+            print(f"[touch] 本地检测失败: {e}")
+            regions = []
+
+    _REGION_CACHE[key] = regions
+    return regions
 
 
 def _match_point(regions, x, y):
@@ -79,17 +102,50 @@ def _vlm_fallback(image_path, x, y, page_no) -> TouchResult:
 
 
 # ---------- 讲解 ----------
+_EXPLAIN_CACHE: dict = {}
+
+
 def _explain(name: str, book_id: str, page_no: int) -> str:
-    """优先从角色卡/百科取材，输出过安全审核的儿童向讲解。"""
-    from backend.agents.safety.guard import ContentGuard
+    """一句话幼儿向讲解：先查角色卡取材，再用轻量模型润色，最后过安全审核。"""
+    key = (name, book_id, page_no)
+    if key in _EXPLAIN_CACHE:
+        return _EXPLAIN_CACHE[key]
+
     source_hint = ""
     if book_id:
-        from backend.agents.understanding import character_card
-        for card in character_card.load_cards(book_id):
-            if card.name == name:
-                source_hint = f"，它是绘本里的主角，特点是{card.identity_tokens}"
-                break
-    guard = ContentGuard()
-    text = f"{name}是一个可爱的绘本元素{source_hint}，你还想了解它什么呢？"
-    g = guard.check(text)
-    return text if g.passed else "这个我们先看看别的好不好？"
+        try:
+            from backend.agents.understanding import character_card
+            for card in character_card.load_cards(book_id):
+                if card.name == name:
+                    source_hint = f"，它是这本书里的角色，特点是{card.identity_tokens}"
+                    break
+        except Exception:
+            pass
+
+    text = ""
+    try:
+        llm = LLMClient(system_prompt="你是给 3-6 岁孩子讲绘本的温柔老师，"
+                                      "只用一句话，口语化、有画面感，不超过 40 字。",
+                        model=config.llm_lite_model)
+        got, ok = llm.call(f"给孩子介绍一下绘本里的「{name}」{source_hint}。"
+                           f"只输出这一句话，不要写\"绘本元素\"这类空话。",
+                           max_new_token=80, temperature=0.7)
+        text = (got or "").strip().split("\n")[0] if ok else ""
+    except Exception:
+        text = ""
+
+    if not text:
+        text = f"这是{name}，你看它是不是很有意思呀？"
+
+    try:
+        from backend.agents.safety.guard import ContentGuard
+        g = ContentGuard().check(text)
+        if not g.passed:
+            text = "这个我们先看看别的好不好？"
+    except Exception:
+        pass
+
+    if len(_EXPLAIN_CACHE) > 200:
+        _EXPLAIN_CACHE.clear()
+    _EXPLAIN_CACHE[key] = text
+    return text

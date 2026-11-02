@@ -1196,8 +1196,10 @@ class SiliconFlowVideoGenerator:
     """
 
     def __init__(self, base_url, api_key, model="Wan-AI/Wan2.2-I2V-A14B",
-                 poll_interval=8, max_wait_s=480, verbose=True):
+                 poll_interval=10, max_wait_s=600, verbose=True):
         self.base = base_url.rstrip("/")
+        # 兼容两种端点写法：带 /v1 前缀的 base（https://x/v1）或根地址（https://x）
+        self.api_root = self.base if self.base.endswith("/v1") else self.base + "/v1"
         self.headers = {"Authorization": f"Bearer {api_key}",
                         "Content-Type": "application/json"}
         self.model = model
@@ -1210,11 +1212,12 @@ class SiliconFlowVideoGenerator:
             print(f"[i2v] {msg}")
 
     def submit(self, prompt, image_b64=None, image_ref=None):
-        """提交任务；image_ref 优先（data URI 或 http url），否则用 image_b64 包装。"""
-        url = f"{self.base}/v1/video/submit"
+        """提交任务；image_ref 为 data URI（必需字段名是 image）。"""
+        url = f"{self.api_root}/video/submit"
         if image_ref is None and image_b64:
             image_ref = f"data:image/png;base64,{image_b64}"
-        payload = {"model": self.model, "prompt": prompt, "image_url": image_ref}
+        payload = {"model": self.model, "prompt": prompt,
+                   "image_size": "1280x720", "image": image_ref}
         try:
             resp = requests.post(url, headers=self.headers, json=payload,
                                  timeout=(30, 120))
@@ -1229,20 +1232,25 @@ class SiliconFlowVideoGenerator:
             return None
 
     def poll(self, request_id):
-        url = f"{self.base}/v1/video/status"
+        url = f"{self.api_root}/video/status"
         waited = 0
         while waited < self.max_wait_s:
             try:
-                resp = requests.get(url, headers=self.headers,
-                                    params={"requestId": request_id}, timeout=30)
+                # 官方协议：POST 查询，返回 status / results
+                resp = requests.post(url, headers=self.headers,
+                                     json={"requestId": request_id}, timeout=30)
                 if resp.status_code == 200:
                     data = resp.json()
                     status = data.get("status", "")
                     if status == "Succeed":
-                        videos = data.get("videos") or []
-                        return videos[0].get("url") if videos else None
+                        videos = data.get("results") or data.get("videos") or []
+                        if isinstance(videos, list) and videos:
+                            first = videos[0]
+                            return (first.get("url") if isinstance(first, dict)
+                                    else first)
+                        return None
                     if status == "Failed":
-                        self._log(f"任务失败: {data.get('reasons')}")
+                        self._log(f"任务失败: {data.get('reason') or data.get('reasons')}")
                         return None
                     self._log(f"{status}，已等待 {waited}s")
             except Exception as e:

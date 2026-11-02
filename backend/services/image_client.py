@@ -170,7 +170,11 @@ class SiliconFlowImageGenerator:
     def __init__(self, base_url, api_key, model="Kwai-Kolors/Kolors"):
         self.url = base_url.rstrip("/")
         if "/images/generations" not in self.url:
-            self.url += "/v1/images/generations"
+            # 兼容两种端点写法：带 /v1 前缀的 base 或完整接口地址
+            if self.url.endswith("/v1"):
+                self.url += "/images/generations"
+            else:
+                self.url += "/v1/images/generations"
         self.headers = {"Authorization": f"Bearer {api_key}",
                         "Content-Type": "application/json"}
         self.model = model

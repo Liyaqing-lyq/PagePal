@@ -75,6 +75,11 @@
   .book .meta { flex: 1; }
   .book .meta b { font-size: 14px; display: block; }
   .book .meta small { color: var(--sub); font-size: 12px; }
+  .book .read-link {
+    font-size: 12px; color: var(--accent); text-decoration: none;
+    border: 1px solid var(--accent); border-radius: 14px; padding: 3px 10px;
+  }
+  .book .read-link:hover { background: var(--accent-soft); }
   .empty { color: var(--sub); font-size: 13px; text-align: center; padding: 18px 0; }
 
   /* 轨迹 */
@@ -165,6 +170,7 @@
 <header>
   <h1>PagePal <span>·</span> 纸书智伴</h1>
   <span class="ver">系统总览 v0.1</span>
+  <a href="/read.html" style="margin-left:18px;font-size:13px;color:var(--accent);text-decoration:none;">进入阅读工作区 →</a>
   <span class="dot"><i id="conn-dot"></i><span id="conn-text">连接中…</span></span>
 </header>
 
@@ -266,6 +272,7 @@ async function loadBookshelf() {
          <div class="meta"><b>${b.name || b.id}</b>
            <small>${b.story_topic || ""} ${b.main_role ? "· 主角：" + b.main_role : ""} ${b.created_at || ""}</small>
          </div>
+         <a class="read-link" href="/read.html?book=${encodeURIComponent(b.book_id || b.id)}">阅读 →</a>
        </div>`).join("")
       : '<div class="empty">书架空空的——上传一本绘本，走完冷链路后会出现在这里</div>';
     // 问答选书下拉同步

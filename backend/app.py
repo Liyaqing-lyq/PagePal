@@ -8,6 +8,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
@@ -54,6 +55,11 @@ def index():
 @app.get("/reader.html")
 def reader():
     return FileResponse(_FRONTEND / "reader.html")
+
+
+@app.get("/read.html")
+def read_workspace():
+    return FileResponse(_FRONTEND / "read.html")
 
 
 @app.get("/voice_register.html")
@@ -147,6 +153,74 @@ def structured(book_id: str):
     return store.load_structured(book_id)
 
 
+@app.get("/api/book/{book_id}/artifacts")
+def book_artifacts(book_id: str):
+    """阅读工作区数据：每页的旁白文本、成片片段、音轨、原页图与时间轴，
+    前端据此做翻页、跟读、点画面提问，不用自己拼路径。"""
+    out = config.OUTPUT_DIR / book_id
+    if not out.exists():
+        raise HTTPException(404, "book not found")
+    data = store.load_structured(book_id)
+    from backend.index.video_index import get_index
+    idx = get_index()
+    if book_id not in idx.segments:
+        idx._load_from_disk(book_id)
+    segs = {s.page_no: s for s in idx.segments.get(book_id, [])}
+
+    def url(kind: str, p: Path) -> str:
+        # 原始页图文件名可能带空格与中文，转义后再交给前端
+        rel = quote(p.relative_to(config.OUTPUT_DIR).as_posix())
+        return f"/api/{kind}/{rel}"
+
+    pages = []
+    for p in data["pages"]:
+        no = int(p["page_no"])
+        seg = segs.get(no)
+        rec = {
+            "page_no": no,
+            "text": seg.caption if seg else "",
+            "scene": p.get("vlm_description", ""),
+            "characters": p.get("characters", []),
+            "ocr_text": p.get("ocr_text", ""),
+            "image_path": p.get("image_path", ""),
+            "clip": None, "audio": None, "image": None,
+            "t_start": seg.t_start if seg else 0.0,
+            "t_end": seg.t_end if seg else 0.0,
+        }
+        for sub in ("merged", "clips"):
+            cand = out / sub / f"p{no:03d}.mp4"
+            if cand.exists():
+                rec["clip"] = url("video", cand)
+                break
+        for ext in ("wav", "mp3"):
+            cand = out / "audio" / f"p{no:03d}.{ext}"
+            if cand.exists():
+                rec["audio"] = url("audio", cand)
+                break
+        keyframes = sorted((out / "keyframes").glob(f"p{no:03d}*"))
+        if keyframes:
+            rec["image"] = url("image", keyframes[0])
+        else:
+            src = Path(p.get("image_path") or "")
+            if src.exists():
+                try:
+                    rec["image"] = url("image", src.resolve())
+                except ValueError:
+                    rec["image"] = None
+        pages.append(rec)
+
+    final = out / "final.mp4"
+    bible = data.get("bible") or {}
+    return {
+        "book_id": book_id,
+        "title": str(bible.get("title") or book_id).split("\n")[0][:24],
+        "page_count": len(pages),
+        "final_video": url("video", final) if final.exists() else None,
+        "has_video": bool(pages and any(p["clip"] for p in pages)) or final.exists(),
+        "pages": pages,
+    }
+
+
 # ---------------- 热链路 ----------------
 
 @app.post("/api/qa/stream")
@@ -232,6 +306,16 @@ def guide_quiz(book_id: str, n: int = 4):
     from backend.agents.understanding import storybook
     return {"quiz": quiz(storybook.load(book_id),
                          [PageData(**p) for p in pages_raw], n)}
+
+
+@app.post("/api/guide/respond")
+def guide_respond(body: dict):
+    """孩子回答伴读提问后给鼓励式反馈（不判对错，只夸思考角度）。"""
+    from backend.agents.interaction.guide import encourage
+    answer = (body.get("answer") or "").strip()
+    if not answer:
+        raise HTTPException(400, "empty answer")
+    return {"feedback": encourage(body.get("question", ""), answer)}
 
 
 # ---------------- 兼容旧接口 ----------------

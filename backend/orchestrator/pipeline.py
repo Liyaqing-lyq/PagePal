@@ -40,6 +40,9 @@ class ColdPipeline:
 
         self.bus.emit("pipeline", "start", book_id=book_id, pages=len(page_images))
 
+        # 0. 归一化产物目录：把原始页图收进本书目录，产物整包可迁移、可复现
+        page_images = self._stage_pages(page_images, out_dir)
+
         # 1. 内容理解
         pages = self.understand(book_id, page_images)
         store = Store(config.DATA_DIR)
@@ -78,6 +81,27 @@ class ColdPipeline:
                 "cost_s": cost, "out_dir": str(out_dir), "trace_id": self.bus.run_id}
 
     # ---------- 各阶段 ----------
+    def _stage_pages(self, page_images: List[Path], out_dir: Path) -> List[Path]:
+        """原图若在本书目录外，复制进 out_dir/pages：媒体接口只开放 output 目录，
+        同时保证一本书的产物是自包含的（拷走即可复现阅读与识别）。"""
+        import shutil
+        target_dir = out_dir / "pages"
+        staged = []
+        for i, p in enumerate(page_images, 1):
+            p = Path(p)
+            try:
+                p.resolve().relative_to(out_dir.resolve())
+                staged.append(p)
+                continue
+            except ValueError:
+                pass
+            target_dir.mkdir(parents=True, exist_ok=True)
+            dst = target_dir / f"page{i:03d}{p.suffix or '.png'}"
+            if not dst.exists():
+                shutil.copyfile(p, dst)
+            staged.append(dst)
+        return staged
+
     def understand(self, book_id: str, page_images: List[Path]) -> List[PageData]:
         pages: List[PageData] = []
         for p in page_images:

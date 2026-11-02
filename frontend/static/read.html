@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PagePal · 纸书智伴 — 阅读工作区</title>
+<style>
+  :root {
+    --bg: #f6f3ec;
+    --panel: #ffffff;
+    --ink: #3d3529;
+    --sub: #8a8071;
+    --accent: #d98e32;
+    --accent-soft: #f7ecd9;
+    --ok: #3d9a6c;
+    --bad: #c05b4d;
+    --line: #e8e2d5;
+    --mono: "Cascadia Code", Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    padding: 22px 28px 40px;
+  }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  header h1 { font-size: 21px; letter-spacing: 1px; }
+  header h1 span { color: var(--accent); }
+  header .sub { color: var(--sub); font-size: 13px; }
+  header .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  select, button, input, textarea { font-family: inherit; font-size: 14px; color: var(--ink); }
+  select {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; min-width: 190px;
+  }
+  button {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 14px; cursor: pointer; transition: all .18s;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #c67e28; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  a { color: var(--sub); text-decoration: none; font-size: 13px; }
+  a:hover { color: var(--accent); }
+
+  .layout { display: grid; grid-template-columns: minmax(560px, 1.55fr) minmax(340px, 1fr); gap: 18px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px 18px;
+  }
+  .card h2 {
+    font-size: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+  }
+  .card h2::before {
+    content: ""; width: 4px; height: 13px; background: var(--accent);
+    border-radius: 2px; display: inline-block;
+  }
+  .card h2 .tip { margin-left: auto; font-size: 12px; color: var(--sub); font-weight: normal; }
+
+  /* ---------- 播放区 ---------- */
+  .screen {
+    position: relative; background: #241f19; border-radius: 10px;
+    overflow: hidden; aspect-ratio: 16 / 9;
+  }
+  .screen video { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .screen .placeholder {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #b9ad97; font-size: 14px; text-align: center; line-height: 1.9; padding: 20px;
+  }
+  .screen .badge {
+    position: absolute; left: 12px; top: 12px; background: rgba(36,31,25,.72);
+    color: #f3e9d7; font-size: 12px; padding: 4px 10px; border-radius: 20px;
+    backdrop-filter: blur(2px);
+  }
+  .screen .tap-mark {
+    position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+    border: 2px solid #ffd27a; border-radius: 50%; pointer-events: none;
+    animation: pop .5s ease-out;
+  }
+  @keyframes pop { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+
+  .caption {
+    margin-top: 12px; background: var(--accent-soft); border-radius: 8px;
+    padding: 12px 14px; font-size: 17px; line-height: 1.75; min-height: 58px;
+  }
+  .caption .sub { font-size: 12px; color: var(--sub); margin-top: 4px; }
+
+  .controls { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .controls .pager { font-size: 13px; color: var(--sub); min-width: 74px; text-align: center; }
+  .dots { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+  .dots i {
+    width: 26px; height: 6px; border-radius: 3px; background: var(--line);
+    cursor: pointer; transition: background .2s;
+  }
+  .dots i.on { background: var(--accent); }
+
+  /* ---------- 侧栏 ---------- */
+  aside { display: flex; flex-direction: column; gap: 16px; }
+  .guide-q { font-size: 16px; line-height: 1.7; }
+  .options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .options button { font-size: 13px; padding: 6px 12px; border-radius: 18px; }
+  .answer-box { display: flex; gap: 8px; margin-top: 10px; }
+  .answer-box input {
+    flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+    background: #fdfbf7;
+  }
+  .feedback {
+    margin-top: 10px; font-size: 13px; line-height: 1.7; color: var(--ok);
+    background: #eef7f1; border-radius: 8px; padding: 10px 12px; display: none;
+  }
+
+  .ask-row { display: flex; gap: 8px; }
+  .ask-row input {
+    flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+    background: #fdfbf7;
+  }
+  #qa-answer { margin-top: 12px; font-size: 14px; line-height: 1.85; min-height: 44px; }
+  #qa-answer .cursor { display: inline-block; width: 7px; height: 15px; background: var(--accent); vertical-align: -2px; animation: blink .9s infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .src-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .src {
+    font-size: 12px; background: var(--accent-soft); color: #8a5f1f; border-radius: 14px;
+    padding: 4px 10px; cursor: pointer;
+  }
+  .src:hover { background: #f0dfc2; }
+  .meta-line { font-size: 12px; color: var(--sub); margin-top: 10px; }
+
+  #touch-result { font-size: 13px; line-height: 1.8; color: var(--sub); }
+  #touch-result b { color: var(--ink); font-size: 15px; }
+  #touch-result .quick {
+    display: inline-block; margin-top: 8px; font-size: 12px; color: var(--accent);
+    border: 1px dashed var(--accent); border-radius: 14px; padding: 4px 10px; cursor: pointer;
+  }
+
+  .quiz-item { border-top: 1px dashed var(--line); padding: 12px 0; }
+  .quiz-item:first-child { border-top: none; }
+  .quiz-item p { font-size: 14px; line-height: 1.7; margin-bottom: 8px; }
+  .quiz-item .opt {
+    display: block; width: 100%; text-align: left; font-size: 13px; margin-bottom: 6px;
+    padding: 7px 10px; border-radius: 8px;
+  }
+  .quiz-item .opt.right { border-color: var(--ok); color: var(--ok); background: #eef7f1; }
+  .quiz-item .opt.wrong { border-color: var(--bad); color: var(--bad); background: #faeeeb; }
+  .empty { color: var(--sub); font-size: 13px; text-align: center; padding: 16px 0; }
+
+  @media (max-width: 1080px) {
+    .layout { grid-template-columns: 1fr; }
+    body { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>纸书<span>智伴</span> · 阅读工作区</h1>
+  <span class="sub">翻页看动画 · 点画面问万物 · 带出处的回答</span>
+  <div class="right">
+    <select id="book-select"><option value="">加载中…</option></select>
+    <a href="/">← 返回总览</a>
+  </div>
+</header>
+
+<div class="layout">
+  <section class="card">
+    <div class="screen" id="screen">
+      <video id="player" controls playsinline preload="metadata"></video>
+      <div class="placeholder" id="placeholder">选择一本绘本开始阅读<br><span style="font-size:12px">（书架上还没有？回总览导入几页绘本图）</span></div>
+      <div class="badge" id="badge" style="display:none">第 1 页</div>
+    </div>
+
+    <div class="caption" id="caption">
+      <div id="caption-text">—</div>
+      <div class="sub" id="caption-scene"></div>
+    </div>
+
+    <div class="controls">
+      <button id="btn-prev">← 上一页</button>
+      <span class="pager" id="pager">0 / 0</span>
+      <button id="btn-next">下一页 →</button>
+      <button id="btn-read">🔊 朗读本页</button>
+      <button id="btn-quiz">读完了，做小测</button>
+      <span class="meta-line" id="stage-meta" style="margin:0 0 0 auto"></span>
+    </div>
+    <div class="dots" id="dots"></div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>伴读提问 <span class="tip" id="guide-tip">回到本页时自动生成</span></h2>
+      <div class="guide-q" id="guide-q">—</div>
+      <div class="options" id="guide-options"></div>
+      <div class="answer-box">
+        <input id="guide-input" placeholder="说说你的想法…">
+        <button id="guide-send">说说看</button>
+      </div>
+      <div class="feedback" id="guide-feedback"></div>
+    </div>
+
+    <div class="card">
+      <h2>问一问 <span class="tip">答案带出处，可跳页</span></h2>
+      <div class="ask-row">
+        <input id="qa-input" placeholder="例如：小熊为什么把床变成船？">
+        <button class="primary" id="qa-send">提问</button>
+      </div>
+      <div id="qa-answer"></div>
+      <div class="src-list" id="qa-sources"></div>
+      <div class="meta-line" id="qa-meta"></div>
+    </div>
+
+    <div class="card">
+      <h2>点一点画面 <span class="tip">点视频画面里的东西</span></h2>
+      <div id="touch-result">在左边画面上点一下，看看那是什么。</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let book = null;          // artifacts 数据
+let pageIdx = 0;          // 当前页下标
+let pageAudio = new Audio();
+let qaStreaming = false;
+
+/* ---------------- 初始化 ---------------- */
+(async function init() {
+  try {
+    let d = await (await fetch("/api/bookshelf")).json();
+    const books = Array.isArray(d) ? d : (d.books || []);
+    if (!books.length) {
+      $("book-select").innerHTML = '<option value="">书架暂无绘本</option>';
+      return;
+    }
+    $("book-select").innerHTML = books.map(b =>
+      `<option value="${b.book_id || b.id}">${b.name || b.book_id || b.id}</option>`).join("");
+    const want = new URLSearchParams(location.search).get("book");
+    const pick = books.some(b => (b.book_id || b.id) === want) ? want : (books[books.length - 1].book_id || books[books.length - 1].id);
+    $("book-select").value = pick;
+    await loadBook(pick);
+  } catch (e) {
+    $("placeholder").textContent = "书架加载失败，请确认后端已启动";
+  }
+})();
+
+$("book-select").onchange = (e) => loadBook(e.target.value);
+
+async function loadBook(id) {
+  if (!id) return;
+  $("placeholder").style.display = "flex";
+  $("placeholder").textContent = "加载绘本产物…";
+  try {
+    book = await (await fetch(`/api/book/${encodeURIComponent(id)}/artifacts`)).json();
+  } catch (e) {
+    $("placeholder").textContent = "加载失败：" + e.message;
+    return;
+  }
+  const url = new URL(location.href);
+  url.searchParams.set("book", id);
+  history.replaceState(null, "", url);
+
+  $("dots").innerHTML = book.pages.map((p, i) => `<i data-i="${i}" title="第${p.page_no}页"></i>`).join("");
+  $("dots").querySelectorAll("i").forEach(el => el.onclick = () => goPage(+el.dataset.i));
+  $("stage-meta").textContent = `${book.page_count} 页 · ${book.has_video ? "已生成动画" : "暂无动画"}`;
+  goPage(0);
+}
+
+/* ---------------- 翻页与播放 ---------------- */
+function goPage(i) {
+  if (!book || !book.pages.length) return;
+  pageIdx = Math.max(0, Math.min(i, book.pages.length - 1));
+  const p = book.pages[pageIdx];
+
+  $("pager").textContent = `${pageIdx + 1} / ${book.pages.length}`;
+  $("badge").style.display = "block";
+  $("badge").textContent = `第 ${p.page_no} 页`;
+  $("caption-text").textContent = p.text || p.ocr_text || p.scene || "（本页无旁白）";
+  $("caption-scene").textContent = p.scene && p.scene !== p.text ? p.scene : "";
+
+  const player = $("player");
+  const src = p.clip || book.final_video;
+  if (src) {
+    $("placeholder").style.display = "none";
+    if (player.dataset.src !== src) {
+      player.dataset.src = src;
+      player.src = src;
+    }
+    if (!p.clip && p.t_end) {
+      // 无单页片段时，在整片里定位到本页时间窗
+      player.onloadedmetadata = () => { player.currentTime = p.t_start || 0; };
+    }
+    player.play().catch(() => {});
+  } else {
+    player.removeAttribute("src");
+    player.dataset.src = "";
+    $("placeholder").style.display = "flex";
+    $("placeholder").textContent = "这本书还没有生成动画\n（冷链路只跑完理解，或视频服务未配置）";
+  }
+
+  $("dots").querySelectorAll("i").forEach((el, k) => el.classList.toggle("on", k === pageIdx));
+  $("guide-feedback").style.display = "none";
+  $("touch-result").textContent = "在左边画面上点一下，看看那是什么。";
+  loadGuide(p);
+}
+
+$("btn-prev").onclick = () => goPage(pageIdx - 1);
+$("btn-next").onclick = () => goPage(pageIdx + 1);
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.key === "ArrowLeft") goPage(pageIdx - 1);
+  if (e.key === "ArrowRight") goPage(pageIdx + 1);
+});
+
+$("btn-read").onclick = () => {
+  const p = book && book.pages[pageIdx];
+  if (!p || !p.audio) { alert("这一页还没有生成配音"); return; }
+  pageAudio.pause();
+  pageAudio = new Audio(p.audio);
+  pageAudio.play().catch(() => alert("音频播放失败"));
+};
+
+/* ---------------- 伴读提问 ---------------- */
+async function loadGuide(p) {
+  $("guide-q").textContent = "想一想…";
+  $("guide-options").innerHTML = "";
+  $("guide-input").value = "";
+  try {
+    const r = await fetch(`/api/guide/next?book_id=${encodeURIComponent(book.book_id)}&page_no=${p.page_no}`);
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    $("guide-q").textContent = d.question || "这一页你最想说什么？";
+    $("guide-options").innerHTML = (d.options || []).map(o =>
+      `<button data-ans="${escapeAttr(o)}">${o}</button>`).join("");
+    $("guide-options").querySelectorAll("button").forEach(b => b.onclick = () => {
+      $("guide-input").value = b.dataset.ans;
+      sendGuide();
+    });
+  } catch (e) {
+    $("guide-q").textContent = "这一页你最想说什么？";
+  }
+}
+
+$("guide-send").onclick = sendGuide;
+async function sendGuide() {
+  const ans = $("guide-input").value.trim();
+  if (!ans) return;
+  const btn = $("guide-send");
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/guide/respond", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: $("guide-q").textContent, answer: ans })
+    });
+    const d = await r.json();
+    $("guide-feedback").textContent = "🌟 " + (d.feedback || "你的想法真棒！");
+    $("guide-feedback").style.display = "block";
+  } catch (e) {
+    $("guide-feedback").textContent = "🌟 你的想法真棒！我们继续看下去～";
+    $("guide-feedback").style.display = "block";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------------- 带出处问答（SSE） ---------------- */
+$("qa-send").onclick = askQuestion;
+$("qa-input").addEventListener("keydown", (e) => { if (e.key === "Enter") askQuestion(); });
+
+async function askQuestion(text) {
+  if (qaStreaming) return;
+  const question = (typeof text === "string" ? text : $("qa-input").value).trim();
+  if (!question) return;
+  if (typeof text !== "string") $("qa-input").value = question;
+
+  qaStreaming = true;
+  $("qa-send").disabled = true;
+  $("qa-answer").innerHTML = '<span class="cursor"></span>';
+  $("qa-sources").innerHTML = "";
+  $("qa-meta").textContent = "";
+  let answer = "";
+
+  try {
+    const resp = await fetch("/api/qa/stream", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ book_id: book.book_id, question, session_id: "reader" })
+    });
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split("\n\n");
+      buf = parts.pop();
+      for (const part of parts) {
+        const line = part.split("\n").find(l => l.startsWith("data:"));
+        if (!line) continue;
+        let evt;
+        try { evt = JSON.parse(line.slice(5)); } catch (e) { continue; }
+        if (evt.stage === "answer") {
+          answer += evt.text;
+          $("qa-answer").innerHTML = escapeHtml(answer) + '<span class="cursor"></span>';
+        } else if (evt.stage === "evidence") {
+          $("qa-sources").innerHTML = (evt.segments || []).map(s =>
+            `<span class="src" data-page="${s.page_no}">出处：第${s.page_no}页 · ${fmt(s.t_start)}-${fmt(s.t_end)}</span>`).join("");
+          $("qa-sources").querySelectorAll(".src").forEach(el => el.onclick = () => {
+            const idx = book.pages.findIndex(p => p.page_no === +el.dataset.page);
+            if (idx >= 0) goPage(idx);
+          });
+        } else if (evt.stage === "done") {
+          $("qa-meta").textContent = `用时 ${evt.cost_ms} ms · 证据链问答`;
+        }
+      }
+    }
+    $("qa-answer").innerHTML = escapeHtml(answer);
+  } catch (e) {
+    $("qa-answer").textContent = "提问失败：" + e.message;
+  } finally {
+    qaStreaming = false;
+    $("qa-send").disabled = false;
+  }
+}
+
+/* ---------------- 点画面识别 ---------------- */
+$("screen").addEventListener("click", async (e) => {
+  const p = book && book.pages[pageIdx];
+  if (!p || !p.image_path) return;
+  const rect = $("screen").getBoundingClientRect();
+  // 底部 48px 是原生播放控件，别把点播放条当成点画面
+  if (e.clientY > rect.bottom - 48) return;
+  const x = (e.clientX - rect.left) / rect.width;
+  const y = (e.clientY - rect.top) / rect.height;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+
+  const mark = document.createElement("div");
+  mark.className = "tap-mark";
+  mark.style.left = (x * rect.width) + "px";
+  mark.style.top = (y * rect.height) + "px";
+  $("screen").appendChild(mark);
+  setTimeout(() => mark.remove(), 520);
+
+  $("touch-result").textContent = "看看这是什么…";
+  try {
+    const r = await fetch("/api/touch/identify", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ book_id: book.book_id, page_no: p.page_no,
+                             image_path: p.image_path, x, y })
+    });
+    const d = await r.json();
+    $("touch-result").innerHTML =
+      `<b>${escapeHtml(d.name || "画里的一个小角落")}</b>` +
+      `<span style="color:var(--sub);font-size:12px"> · 置信度 ${(d.confidence || 0).toFixed(2)} · ${d.source === "detection" ? "检测服务" : "视觉模型"}</span>` +
+      `<div style="margin-top:6px">${escapeHtml(d.explanation || "")}</div>` +
+      `<span class="quick" data-q="${escapeAttr("画面里的" + (d.name || "这个") + "是什么？")}">顺便问一问 →</span>`;
+    $("touch-result").querySelector(".quick").onclick = (ev) => {
+      askQuestion(ev.target.dataset.q);
+      $("qa-input").value = ev.target.dataset.q;
+    };
+  } catch (e) {
+    $("touch-result").textContent = "识别失败：" + e.message;
+  }
+});
+
+/* ---------------- 读后小测 ---------------- */
+$("btn-quiz").onclick = async () => {
+  if (!book) return;
+  $("guide-q").textContent = "正在出题…";
+  $("guide-options").innerHTML = "";
+  $("guide-feedback").style.display = "none";
+  const box = document.createElement("div");
+  try {
+    const d = await (await fetch(`/api/guide/quiz?book_id=${encodeURIComponent(book.book_id)}&n=3`)).json();
+    const quiz = d.quiz || [];
+    if (!quiz.length) { $("guide-q").textContent = "这本书还没法出题，先把整本读完吧。"; return; }
+    $("guide-q").textContent = "读完啦，来玩个小测验：";
+    box.id = "quiz-box";
+    box.innerHTML = quiz.map((q, qi) => `
+      <div class="quiz-item" data-qi="${qi}">
+        <p>${qi + 1}. ${escapeHtml(q.q)}</p>
+        ${(q.options || []).map((o, oi) => `<button class="opt" data-oi="${oi}">${escapeHtml(o)}</button>`).join("")}
+      </div>`).join("");
+    $("guide-options").appendChild(box);
+    box.querySelectorAll(".quiz-item").forEach(item => {
+      const q = quiz[+item.dataset.qi];
+      item.querySelectorAll(".opt").forEach(btn => btn.onclick = () => {
+        if (item.dataset.done) return;
+        item.dataset.done = "1";
+        const right = +q.answer;
+        item.querySelectorAll(".opt").forEach((b, k) => {
+          if (k === right) b.classList.add("right");
+          else if (k === +btn.dataset.oi) b.classList.add("wrong");
+        });
+      });
+    });
+  } catch (e) {
+    $("guide-q").textContent = "出题失败：" + e.message;
+  }
+};
+
+/* ---------------- 小工具 ---------------- */
+function fmt(s) {
+  s = Math.max(0, s || 0);
+  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+}
+function escapeHtml(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
+</script>
+</body>
+</html>

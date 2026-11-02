@@ -119,6 +119,45 @@
   table.api td:last-child { color: var(--sub); }
 
   .full { grid-column: 1 / -1; }
+
+  /* 导入绘本 */
+  .import-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .import-row input[type=file] { font-size: 13px; }
+  .import-row button {
+    border: none; background: var(--accent); color: #fff; border-radius: 6px;
+    padding: 8px 22px; font-size: 13px; cursor: pointer;
+  }
+  .import-row button:disabled { background: var(--sub); cursor: not-allowed; }
+  .import-row .hint { font-size: 12px; color: var(--sub); }
+  .import-out {
+    margin-top: 12px; font-family: var(--mono); font-size: 12px;
+    background: #faf8f3; border: 1px dashed var(--line); border-radius: 6px;
+    padding: 10px; min-height: 44px; white-space: pre-wrap; color: var(--sub);
+  }
+  .import-out.busy { color: var(--ink); }
+
+  /* 问答 */
+  .qa-row { display: flex; gap: 10px; }
+  .qa-row select, .qa-row input {
+    border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px;
+    font-size: 13px; outline: none;
+  }
+  .qa-row select { max-width: 180px; }
+  .qa-row input { flex: 1; font-family: inherit; }
+  .qa-row input:focus, .qa-row select:focus { border-color: var(--accent); }
+  .qa-row button {
+    border: none; background: var(--accent); color: #fff; border-radius: 6px;
+    padding: 8px 22px; font-size: 13px; cursor: pointer;
+  }
+  .qa-out {
+    margin-top: 12px; font-size: 14px; line-height: 1.8;
+    background: #faf8f3; border: 1px dashed var(--line); border-radius: 6px;
+    padding: 12px; min-height: 60px; color: var(--sub);
+  }
+  .qa-out .ans { color: var(--ink); }
+  .qa-out .src { color: var(--accent); font-weight: bold; margin-top: 4px; display: block; }
+  .qa-out .cost { font-size: 12px; color: var(--sub); margin-top: 6px; display: block; }
+
   @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .health-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -140,6 +179,26 @@
   <div class="card">
     <h2>书架 <span class="tip">已导入绘本</span></h2>
     <div id="bookshelf"></div>
+  </div>
+
+  <div class="card full">
+    <h2>导入绘本 <span class="tip">上传页图（按文件名排序即页序），自动跑冷链路：理解 → 记忆 → 视频 → 配音 → 索引</span></h2>
+    <div class="import-row">
+      <input type="file" id="import-files" accept="image/*" multiple>
+      <button id="import-btn" onclick="doImport()">开始处理</button>
+      <label class="hint">建议 JPG/PNG，文件名按页序命名（page1、page2…）</label>
+    </div>
+    <div id="import-out" class="import-out">选择绘本页图后点击「开始处理」，处理进度会显示在这里。</div>
+  </div>
+
+  <div class="card full">
+    <h2>问答体验 <span class="tip">证据链问答：只基于绘本内容作答，答案带出处</span></h2>
+    <div class="qa-row">
+      <select id="qa-book"></select>
+      <input id="qa-input" placeholder="比如：阿吉在月亮船上遇到了谁？">
+      <button onclick="doAsk()">提问</button>
+    </div>
+    <div id="qa-out" class="qa-out">从书架选一本书，输入问题，答案会流式出现在这里。</div>
   </div>
 
   <div class="card full">
@@ -209,8 +268,93 @@ async function loadBookshelf() {
          </div>
        </div>`).join("")
       : '<div class="empty">书架空空的——上传一本绘本，走完冷链路后会出现在这里</div>';
+    // 问答选书下拉同步
+    const sel = $("qa-book");
+    sel.innerHTML = d.length
+      ? d.map(b => `<option value="${b.book_id || b.id}">${b.name || b.id}</option>`).join("")
+      : '<option value="">（书架暂无绘本）</option>';
   } catch (e) {
     $("bookshelf").innerHTML = '<div class="empty">书架加载失败</div>';
+  }
+}
+
+/* ---------- 导入绘本 ---------- */
+let _pollTimer = null;
+async function doImport() {
+  const files = $("import-files").files;
+  const out = $("import-out");
+  if (!files || !files.length) { out.textContent = "请先选择绘本页图"; return; }
+  $("import-btn").disabled = true;
+  out.className = "import-out busy";
+  out.textContent = `已提交 ${files.length} 页，冷链路启动中…（下方轨迹面板可实时观察 Agent 运行）`;
+  try {
+    const fd = new FormData();
+    for (const f of files) fd.append("files", f, f.name);
+    const r = await fetch("/api/book/import", { method: "POST", body: fd });
+    const res = await r.json();
+    out.textContent = `绘本 ${res.book_id} 处理中… 共 ${res.pages} 页\n`;
+    if (_pollTimer) clearInterval(_pollTimer);
+    _pollTimer = setInterval(async () => {
+      try {
+        const s = await (await fetch(`/api/book/${res.book_id}/pipeline-status`)).json();
+        if (s.status === "ready") {
+          clearInterval(_pollTimer); _pollTimer = null;
+          const rr = s.result || {};
+          out.textContent += `✔ 处理完成：${rr.pages} 页 / ${rr.segments} 个视频段，耗时 ${rr.cost_s}s\n` +
+                             `成片：output/${res.book_id}/final.mp4\n现在可以在下方「问答体验」里提问了！`;
+          loadBookshelf();
+        } else if (s.status === "failed") {
+          clearInterval(_pollTimer); _pollTimer = null;
+          out.textContent += "✘ 处理失败：" + (s.error || "未知错误") + "\n（下方轨迹面板可定位失败环节）";
+        }
+      } catch (e) { /* 网络抖动忽略，下个周期重试 */ }
+    }, 4000);
+  } catch (e) {
+    out.textContent = "导入失败：" + e.message;
+  } finally {
+    $("import-btn").disabled = false;
+  }
+}
+
+/* ---------- 问答 ---------- */
+async function doAsk() {
+  const bookId = $("qa-book").value;
+  const q = $("qa-input").value.trim();
+  const out = $("qa-out");
+  if (!bookId) { out.textContent = "书架还没有绘本，先导入一本吧"; return; }
+  if (!q) { out.textContent = "请输入问题"; return; }
+  out.innerHTML = '<span class="ans"></span><span class="src"></span><span class="cost"></span>';
+  const ansEl = out.querySelector(".ans"), srcEl = out.querySelector(".src"), costEl = out.querySelector(".cost");
+  try {
+    const resp = await fetch("/api/qa/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ book_id: bookId, question: q }),
+    });
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split("\n\n");
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        try {
+          const d = JSON.parse(line.slice(6));
+          if (d.stage === "answer") ansEl.textContent += d.text;
+          if (d.stage === "evidence" && d.segments && d.segments.length)
+            srcEl.textContent = "出处：第" + d.segments[0].page_no + "页（视频 " +
+              d.segments[0].t_start + "s-" + d.segments[0].t_end + "s）";
+          if (d.stage === "done") costEl.textContent = "耗时 " + d.cost_ms + "ms";
+        } catch (e) {}
+      }
+    }
+    if (!ansEl.textContent) ansEl.textContent = "（无回复）";
+  } catch (e) {
+    ansEl.textContent = "问答失败：" + e.message;
   }
 }
 

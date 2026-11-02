@@ -1,0 +1,212 @@
+"""服务入口：uvicorn backend.app:app --host 0.0.0.0 --port 5000
+对外暴露的接口与旧版（story_tts_server）保持路径兼容，前端无感迁移。"""
+
+import asyncio
+import json
+import shutil
+import time
+import uuid
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend import config
+from backend.orchestrator.trace import TraceBus, get_bus
+from backend.storage.store import Store
+from backend.schemas import QARecord
+
+app = FastAPI(title="PagePal", version="0.1.0")
+store = Store(config.DATA_DIR)
+
+_FRONTEND = Path(__file__).parent.parent / "frontend" / "static"
+app.mount("/static", StaticFiles(directory=str(_FRONTEND)), name="static")
+
+# 导入任务登记（book_id -> 状态），冷链路在后台线程跑，进度走 SSE
+_jobs: dict = {}
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "model_endpoints": {
+        "llm": config.llm_url != "xxxx", "tts": config.tts_api_url != "xxxx",
+        "image": config.text2image_url != "xxxx", "video": config.image2video_url != "xxxx",
+        "asr": config.asr_ws_server_url != "xxxx",
+    }}
+
+
+@app.get("/")
+def index():
+    return FileResponse(_FRONTEND / "reader.html")
+
+
+@app.get("/voice_register.html")
+def voice_register():
+    return FileResponse(_FRONTEND / "voice_register.html")
+
+
+# ---------------- 冷链路 ----------------
+
+@app.post("/api/book/import")
+async def import_book(files: list[UploadFile] = File(...)):
+    """上传绘本页图（按文件名排序即页序），触发冷链路。"""
+    book_id = f"book_{uuid.uuid4().hex[:8]}"
+    page_dir = config.OUTPUT_DIR / book_id / "pages"
+    page_dir.mkdir(parents=True, exist_ok=True)
+    saved = []
+    for f in sorted(files, key=lambda x: x.filename or ""):
+        dst = page_dir / Path(f.filename or "page.jpg").name
+        with open(dst, "wb") as out:
+            shutil.copyfileobj(f.file, out)
+        saved.append(dst)
+
+    from backend.orchestrator.pipeline import ColdPipeline
+    bus = TraceBus()
+    _jobs[book_id] = {"status": "running", "trace_id": bus.run_id, "pages": len(saved)}
+    asyncio.get_event_loop().run_in_executor(None, _run_pipeline, book_id, saved, bus)
+    return {"book_id": book_id, "pages": len(saved), "trace_id": bus.run_id}
+
+
+def _run_pipeline(book_id, pages, bus: TraceBus):
+    from backend.orchestrator.pipeline import ColdPipeline
+    try:
+        result = ColdPipeline(bus).run(book_id, pages)
+        _jobs[book_id].update(status="ready", result=result)
+    except Exception as e:
+        _jobs[book_id].update(status="failed", error=str(e)[:300])
+        bus.emit("pipeline", "fail", book_id=book_id, error=str(e)[:300])
+
+
+@app.get("/api/book/{book_id}/pipeline-status")
+def pipeline_status(book_id: str):
+    job = _jobs.get(book_id)
+    if not job:
+        raise HTTPException(404, "unknown book")
+    return job
+
+
+@app.get("/api/orchestrator/trace")
+def trace_stream(trace_id: Optional[str] = None, raw: bool = False):
+    """编排轨迹 SSE：前端编排面板实时订阅 Agent 运行状态（创新点⑦）。"""
+    if raw:
+        return JSONResponse(store.read_trace(trace_id))
+    async def gen():
+        q: asyncio.Queue = asyncio.Queue()
+        get_bus().subscribe(lambda r: q.put_nowait(r))
+        while True:
+            record = await q.get()
+            yield f"data: {json.dumps(record, ensure_ascii=False)}\n\n"
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@app.get("/api/book/{book_id}/structured")
+def structured(book_id: str):
+    return store.load_structured(book_id)
+
+
+# ---------------- 热链路 ----------------
+
+@app.post("/api/qa/stream")
+async def qa_stream(body: dict):
+    """语音问答（SSE）：文本/转写文本进，流式出文本与出处、语音路径。"""
+    book_id, question = body.get("book_id"), body.get("question", "")
+    session_id = body.get("session_id", "default")
+
+    async def gen():
+        t0 = time.time()
+        from backend.agents.interaction import query_nlu, qa
+        from backend.agents.safety.guard import ContentGuard
+        guard = ContentGuard()
+        nlu = query_nlu.understand(question)
+        yield f"data: {json.dumps({'stage': 'nlu', 'intent': nlu['intent']}, ensure_ascii=False)}\n\n"
+
+        text, evidences = qa.answer(book_id, nlu["query"])
+        text = guard.wrap_output(text)
+        # 逐句流式下发，前端边收边请求 TTS（首字出声 < 2s 的关键）
+        for sentence in _sentences(text):
+            yield f"data: {json.dumps({'stage': 'answer', 'text': sentence}, ensure_ascii=False)}\n\n"
+        if evidences:
+            yield f"data: {json.dumps({'stage': 'evidence', 'segments': [
+                {'segment_id': s.segment_id, 'page_no': s.page_no,
+                 't_start': s.t_start, 't_end': s.t_end} for s in evidences]},
+                ensure_ascii=False)}\n\n"
+        store.append_history(session_id, QARecord(
+            session_id=session_id, role="assistant", text=text,
+            evidences=[s.segment_id for s in evidences]))
+        yield f"data: {json.dumps({'stage': 'done', 'cost_ms': int((time.time() - t0) * 1000)}, ensure_ascii=False)}\n\n"
+
+    store.append_history(body.get("session_id", "default"),
+                         QARecord(session_id=body.get("session_id", "default"),
+                                  role="user", text=question))
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+def _sentences(text: str):
+    import re
+    parts = re.split(r"(?<=[。！？!?])", text)
+    buf = ""
+    for p in parts:
+        buf += p
+        if len(buf) >= 6:
+            yield buf.strip()
+            buf = ""
+    if buf.strip():
+        yield buf.strip()
+
+
+@app.get("/api/qa/history")
+def qa_history(session_id: str = "default"):
+    return [r.model_dump() for r in store.load_history(session_id)]
+
+
+@app.post("/api/touch/identify")
+def touch_identify(body: dict):
+    from backend.agents.interaction.touch import identify
+    result = identify(body["book_id"], int(body.get("page_no", 0)),
+                      body["image_path"], float(body["x"]), float(body["y"]),
+                      body.get("time_s"))
+    return result.model_dump()
+
+
+@app.get("/api/guide/next")
+def guide_next(book_id: str, page_no: int):
+    from backend.agents.interaction.guide import page_hook
+    from backend.agents.understanding import storybook
+    bible = storybook.load(book_id)
+    pages = store.load_structured(book_id).get("pages", [])
+    page = next((p for p in pages if p.get("page_no") == page_no), None)
+    if not page:
+        raise HTTPException(404, "page not found")
+    from backend.schemas import PageData
+    return page_hook(bible, PageData(**page))
+
+
+@app.get("/api/guide/quiz")
+def guide_quiz(book_id: str, n: int = 4):
+    from backend.agents.interaction.guide import quiz
+    pages_raw = store.load_structured(book_id).get("pages", [])
+    from backend.schemas import PageData
+    from backend.agents.understanding import storybook
+    return {"quiz": quiz(storybook.load(book_id),
+                         [PageData(**p) for p in pages_raw], n)}
+
+
+# ---------------- 兼容旧接口 ----------------
+
+@app.get("/api/bookshelf")
+def bookshelf():
+    return store.bookshelf()
+
+
+@app.post("/api/tts")
+def tts(body: dict):
+    from backend.services.tts_client import TTSGenerator
+    gen = TTSGenerator(config.tts_api_url, "", [])
+    out = config.OUTPUT_DIR / "tts_cache" / f"{uuid.uuid4().hex[:10]}.wav"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not gen.infer_text(body.get("text", ""), output_file=str(out),
+                          lang=body.get("lang", "cn")):
+        raise HTTPException(502, "tts failed")
+    return FileResponse(str(out), media_type="audio/wav")

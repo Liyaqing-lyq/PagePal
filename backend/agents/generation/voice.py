@@ -1,0 +1,124 @@
+"""配音 Agent（创新点⑥分角色情感配音 + ⑩声线克隆 + SFX 混音）：
+分镜里的台词按 role 打不同音色与情绪；<SFX> 标签抽出后走音效生成，
+按时间点混进音轨；旁白用基础音色或家长克隆音色（voice_register 注册）。
+"""
+
+import re
+from pathlib import Path
+from typing import Dict, Optional
+
+from backend import config
+from backend.services.tts_client import TTSGenerator
+from backend.services.sfx_client import AudioGenerator
+
+# 角色 -> 基础音色映射（与前端音色表一致；克隆音色以 book 级配置覆盖）
+DEFAULT_VOICE_MAP = {"narrator": "tianmeixiaoyuan"}
+
+EMOTION_PROMPT = {
+    "happy": "开心明快的语气",
+    "sad": "低落难过的语气",
+    "gentle": "温柔安抚的语气",
+    "excited": "兴奋期待的语气",
+}
+
+_SFX_RE = re.compile(r"(<SFX>)(.*?)(</SFX>)", re.DOTALL)
+_sfx_gen = None
+
+
+def _get_sfx():
+    global _sfx_gen
+    if _sfx_gen is None:
+        _sfx_gen = AudioGenerator(config.text2audio_url,
+                                  config.text2audio_api_key,
+                                  config.text2audio_model)
+    return _sfx_gen
+
+
+def _split_sfx(text: str):
+    """沿用故事写作里的 <SFX> 约定：普通文本与音效标签分段。
+    返回 [(text, is_sfx)]"""
+    parts, last = [], 0
+    for m in _SFX_RE.finditer(text):
+        if m.start() > last and text[last:m.start()].strip():
+            parts.append((text[last:m.start()].strip(), False))
+        if m.group(2).strip():
+            parts.append((m.group(2).strip(), True))
+        last = m.end()
+    if last < len(text) and text[last:].strip():
+        parts.append((text[last:].strip(), False))
+    return parts or [(text.strip() or "…", False)]
+
+
+def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> Path:
+    """生成一页的完整音轨 wav，返回路径。片段文件按顺序落到 audio/ 目录。"""
+    audio_dir = out_dir / "audio"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    voice_map = dict(DEFAULT_VOICE_MAP)
+    if narrator_voice:
+        voice_map["narrator"] = narrator_voice
+
+    clips = []
+    for idx, (text, is_sfx) in enumerate(_split_sfx(shot.get("narration", ""))):
+        clips.append(_render_narration(text, is_sfx, idx, audio_dir))
+
+    for line in shot.get("lines", []):
+        role = line.get("role", "narrator")
+        if role not in voice_map:
+            voice_map[role] = DEFAULT_VOICE_MAP["narrator"]
+        prompt = EMOTION_PROMPT.get(line.get("emotion", ""), "")
+        gen = TTSGenerator(config.tts_api_url, prompt, [])
+        out = audio_dir / f"line_{len(clips):02d}.wav"
+        if gen.infer_text(line.get("text", ""), output_file=str(out)):
+            clips.append(out)
+
+    merged = _concat_wavs(clips, audio_dir / f"p{shot.get('page_no', 0):03d}.wav")
+    return merged
+
+
+def _render_narration(text: str, is_sfx: bool, idx: int, audio_dir: Path) -> Path:
+    out = audio_dir / f"seg_{idx:02d}.wav"
+    if is_sfx:
+        try:
+            path = _get_sfx().generate(prompt=f"音效：{text}", duration=2,
+                                       output_file=str(out))
+            return Path(path) if path else _silence(out)
+        except Exception:
+            return _silence(out)
+    gen = TTSGenerator(config.tts_api_url, "", [])
+    if gen.infer_text(text, output_file=str(out)):
+        return out
+    return _silence(out)
+
+
+def _silence(out: Path, seconds: float = 0.6) -> Path:
+    """TTS/音效失败时用短静音占位，保证时间轴不乱。"""
+    import wave
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(out), "w") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00" * int(16000 * seconds) * 2)
+    return out
+
+
+def _concat_wavs(clips, target: Path) -> Path:
+    import wave
+    data = []
+    params = None
+    for c in clips:
+        if not c or not Path(c).exists():
+            continue
+        with wave.open(str(c), "rb") as w:
+            if params is None:
+                params = (w.getnchannels(), w.getsampwidth(), w.getframerate())
+            data.append(w.readframes(w.getnframes()))
+    if params is None:
+        return _silence(target, 1.0)
+    with wave.open(str(target), "wb") as w:
+        w.setnchannels(params[0])
+        w.setsampwidth(params[1])
+        w.setframerate(params[2])
+        for d in data:
+            w.writeframes(d)
+    return target

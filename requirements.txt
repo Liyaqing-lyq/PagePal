@@ -1,0 +1,18 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pydantic==2.14.2
+requests==2.34.2
+jieba==0.42.1
+rank-bm25==0.2.2
+numpy
+pillow
+opencv-python
+websockets
+sseclient-py
+tqdm
+# 可选：OCR 主路（未安装时自动走 VL 兜底）
+# paddleocr
+# paddlepaddle
+# 可选：OSS 上传（图生视频模块）
+# oss2

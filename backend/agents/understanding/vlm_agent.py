@@ -1,0 +1,89 @@
+"""VLM 理解 Agent：插画语义 -> 页面结构化信息。
+复用 vlm_client 的图像编码与请求逻辑（ImageObjectAnalyzer），但输出收敛到页面 JSON 契约。"""
+
+import json
+from pathlib import Path
+from typing import Dict
+
+from backend import config
+from backend.agents.base import LLMClient, _parse_json_block
+from backend.services.vlm_client import ImageObjectAnalyzer
+
+_analyzer = None
+_llm = None
+
+SCHEMA_HINT = """{
+  "vlm_description": "一句话描述画面发生了什么",
+  "characters": ["出场角色名，与原绘本命名一致"],
+  "scene": "场景关键词",
+  "image_regions": [{"bbox": [x, y, w, h], "region_type": "character|object|scene",
+                      "name": "区域名称"}],
+  "narrative_event": "本页推进的事件",
+  "emotion": "画面主要情绪",
+  "age_fit": "3-6"
+}"""
+
+
+def _get_analyzer():
+    global _analyzer
+    if _analyzer is None:
+        _analyzer = ImageObjectAnalyzer(config.image_analysis_url,
+                                        config.image_api_key,
+                                        config.image_model)
+    return _analyzer
+
+
+def describe_page(image_path: Path, ocr_result: Dict) -> Dict:
+    """输入页图 + OCR 结果，输出 PageData 的 VLM 字段。"""
+    analyzer = _get_analyzer()
+    prompt = (
+        "你是儿童绘本理解助手。请结合 OCR 文字理解这页插画，输出结构化 JSON。\n"
+        "要求：bbox 用相对坐标(0-1)；角色名要与 OCR/画面一致，便于跨页跟踪；"
+        f"情绪与事件用儿童能懂的词。\n\nOCR 文字：\n{ocr_result.get('ocr_text', '')}\n\n"
+        f"只输出 JSON，结构如下：\n{SCHEMA_HINT}"
+    )
+    raw = analyzer._call_non_stream({
+        "image_path": str(image_path),
+        "prompt": prompt,
+        "stream": False,
+    })
+    data = _safe_json(raw)
+    if data is None:
+        # 兜底：文本模型无法出 JSON 时退化为纯描述
+        data = {"vlm_description": str(raw)[:200], "characters": [], "scene": "",
+                "image_regions": [], "narrative_event": "", "emotion": "", "age_fit": "3-6"}
+    return data
+
+
+def analyze_image_text(image_path: Path) -> str:
+    """给 OCR 兜底用的整页文字转写。"""
+    analyzer = _get_analyzer()
+    raw = analyzer._call_non_stream({
+        "image_path": str(image_path),
+        "prompt": "请逐字转写图中所有文字（包括艺术字和对话气泡），按阅读顺序输出，不要解释。",
+        "stream": False,
+    })
+    return str(raw).strip()
+
+
+def check_style_consistency(image_path: Path, card) -> float:
+    """画面一致性自检：新生成帧 vs 角色资产卡参考图，返回 0-1 相似分。
+    低于阈值由 imagegen 决定重试。"""
+    global _llm
+    if _llm is None:
+        _llm = LLMClient(config.image_model)
+    analyzer = _get_analyzer()
+    refs = card.ref_images[:1]
+    if not refs:
+        return 1.0
+    raw = analyzer._call_non_stream({
+        "image_path": str(image_path),
+        "prompt": (f"对比参考图与目标图中的角色“{card.name}”，"
+                   f"从配色、五官/形态特征、画风三方面打一致性分(0-100)。"
+                   "只输出 JSON：{\"score\": 数字}"),
+        "stream": False,
+    })
+    try:
+        return float(_parse_json_block(raw)["score"]) / 100.0
+    except Exception:
+        return 1.0  # 评审失败不阻塞主链路

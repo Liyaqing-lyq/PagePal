@@ -1,0 +1,115 @@
+"""冷链路流水线执行器：理解 -> 记忆构建 -> 生成 -> 索引 -> 就绪。
+节点按序执行、页内失败自动降级不阻塞后续页；每个节点走 TraceBus 留痕。
+（后续如换 LangGraph，节点函数签名不变，直接平移。）"""
+
+import time
+from pathlib import Path
+from typing import List, Optional
+
+from backend import config
+from backend.orchestrator.trace import TraceBus
+from backend.schemas import PageData, CharacterCard, StoryBible, VideoSegment
+from backend.storage.store import Store
+
+
+class ColdPipeline:
+    def __init__(self, bus: Optional[TraceBus] = None):
+        self.bus = bus or TraceBus()
+        # 延迟导入，避免循环依赖
+        from backend.agents.understanding import ocr_agent, vlm_agent, character_card, storybook
+        from backend.agents.generation import storyboard, imagegen, videogen, voice, compose
+        from backend.agents.safety.guard import ContentGuard
+        from backend.index.video_index import VideoIndex
+        self.ocr = ocr_agent
+        self.vlm = vlm_agent
+        self.card = character_card
+        self.bible = storybook
+        self.storyboard = storyboard
+        self.imagegen = imagegen
+        self.videogen = videogen
+        self.voice = voice
+        self.compose = compose
+        self.guard = ContentGuard()
+        self.index = VideoIndex()
+
+    # ---------- 主入口 ----------
+    def run(self, book_id: str, page_images: List[Path], out_dir: Optional[Path] = None) -> dict:
+        t0 = time.time()
+        out_dir = Path(out_dir) if out_dir else config.OUTPUT_DIR / book_id
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        self.bus.emit("pipeline", "start", book_id=book_id, pages=len(page_images))
+
+        # 1. 内容理解
+        pages = self.understand(book_id, page_images)
+        store = Store(config.DATA_DIR)
+        for p in pages:
+            store.save_page(book_id, p.model_dump())
+
+        # 2. 记忆构建：角色资产卡 + 故事圣经
+        cards = self.build_memory(book_id, pages)
+
+        # 3. 逐页生成（分镜 -> 画面 -> 视频 -> 配音 -> 合成），页间流水并行由 videogen 内部调度
+        bible = self.bible.load(book_id)
+        segments = self.generate(book_id, pages, cards, bible, out_dir)
+
+        # 4. 索引与安全过滤
+        for seg in segments:
+            g = self.guard.check(seg.caption + " " + seg.vlm_scene)
+            if not g.passed:
+                self.bus.emit("safety", "block", segment_id=seg.segment_id, hits=g.hits)
+        self.index.rebuild(book_id, segments)
+
+        cost = round(time.time() - t0, 1)
+        self.bus.emit("pipeline", "ok", book_id=book_id, cost_s=cost,
+                      segments=len(segments), ready=True)
+        return {"book_id": book_id, "pages": len(pages), "segments": len(segments),
+                "cost_s": cost, "out_dir": str(out_dir), "trace_id": self.bus.run_id}
+
+    # ---------- 各阶段 ----------
+    def understand(self, book_id: str, page_images: List[Path]) -> List[PageData]:
+        pages: List[PageData] = []
+        for p in page_images:
+            with self.bus.step("ocr", page=p.name, book_id=book_id):
+                ocr_result = self.ocr.extract(p)
+            with self.bus.step("vlm", page=p.name, book_id=book_id):
+                vlm_result = self.vlm.describe_page(p, ocr_result)
+            page = PageData(book_id=book_id, page_no=len(pages) + 1,
+                            image_path=str(p), **{**ocr_result, **vlm_result})
+            g = self.guard.check(page.vlm_description)
+            if not g.passed:
+                self.bus.emit("safety", "block", page=page.page_no, hits=g.hits)
+            pages.append(page)
+        return pages
+
+    def build_memory(self, book_id: str, pages: List[PageData]) -> List[CharacterCard]:
+        with self.bus.step("character_card", book_id=book_id, pages=len(pages)):
+            cards = self.card.build_cards(pages)
+        with self.bus.step("storybook", book_id=book_id, pages=len(pages)):
+            bible = self.bible.build_and_save(pages)
+        self.bus.emit("storybook", "ok", foreshadows=len(bible.unresolved()),
+                     timeline=len(bible.timeline))
+        return cards
+
+    def generate(self, book_id, pages, cards, bible, out_dir) -> List[VideoSegment]:
+        shots = []
+        prev_keyframe = None
+        for page in pages:
+            with self.bus.step("storyboard", page=page.page_no):
+                shot = self.storyboard.make_shot(page, bible)          # 推进/回收时间线
+            with self.bus.step("imagegen", page=page.page_no, retry_cap=config.image_max_retry):
+                keyframe = self.imagegen.generate(page, shot, cards, out_dir,
+                                                   prev_frame=prev_keyframe)
+            with self.bus.step("videogen", page=page.page_no):
+                clip = self.videogen.generate(page, shot, keyframe, out_dir,
+                                               fallback=config.video_fallback)
+            with self.bus.step("voice", page=page.page_no):
+                audio = self.voice.render(shot, out_dir)
+            shots.append((page, shot, clip, audio))
+            prev_keyframe = keyframe
+            self.bible.tick(bible, page, shot)                          # 翻页更新圣经
+
+        with self.bus.step("compose", pages=len(pages)):
+            final = self.compose.merge(shots, out_dir)
+
+        return self.index.segments_from_composition(book_id, final, shots)

@@ -1,0 +1,25 @@
+# 依赖产物与本地运行时
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 运行期生成物（书架数据与词表之外都不入库）
+output/
+*.wav
+*.mp4
+*.raw.mp4
+data/history/
+
+# 环境与密钥
+.env
+deploy/.env
+
+# IDE
+.idea/
+.vscode/
+
+# 系统杂项
+.DS_Store
+Thumbs.db

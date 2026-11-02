@@ -1196,7 +1196,7 @@ class SiliconFlowVideoGenerator:
     """
 
     def __init__(self, base_url, api_key, model="Wan-AI/Wan2.2-I2V-A14B",
-                 poll_interval=10, max_wait_s=600, verbose=True):
+                 poll_interval=10, max_wait_s=2400, verbose=True):
         self.base = base_url.rstrip("/")
         # 兼容两种端点写法：带 /v1 前缀的 base（https://x/v1）或根地址（https://x）
         self.api_root = self.base if self.base.endswith("/v1") else self.base + "/v1"
@@ -1243,22 +1243,30 @@ class SiliconFlowVideoGenerator:
                     data = resp.json()
                     status = data.get("status", "")
                     if status == "Succeed":
-                        videos = data.get("results") or data.get("videos") or []
-                        if isinstance(videos, list) and videos:
-                            first = videos[0]
-                            return (first.get("url") if isinstance(first, dict)
-                                    else first)
-                        return None
+                        return self._pick_url(data)
                     if status == "Failed":
                         self._log(f"任务失败: {data.get('reason') or data.get('reasons')}")
                         return None
-                    self._log(f"{status}，已等待 {waited}s")
+                    pos = data.get("position")
+                    self._log(f"{status}" + (f"（队列第 {pos} 位）" if pos else "")
+                              + f"，已等待 {waited}s")
             except Exception as e:
                 self._log(f"查询异常: {e}")
             time.sleep(self.poll_interval)
             waited += self.poll_interval
         self._log(f"超时（>{self.max_wait_s}s）")
         return None
+
+    @staticmethod
+    def _pick_url(data):
+        """results 可能是 {"videos": [...]} 或直接是列表，两种都兼容。"""
+        results = data.get("results") or data.get("videos") or []
+        if isinstance(results, dict):
+            results = results.get("videos") or results.get("data") or []
+        if isinstance(results, list) and results:
+            first = results[0]
+            return first.get("url") if isinstance(first, dict) else first
+        return data.get("url")
 
     def _download(self, video_url, output_path):
         try:
@@ -1301,5 +1309,7 @@ def create_video_generator(base_url, api_key, model):
     if not base_url:
         return None
     if "siliconflow" in base_url.lower():
-        return SiliconFlowVideoGenerator(base_url, api_key, model)
+        # 图生视频排队时间长（实测单条 30 分钟左右），等待上限放宽
+        return SiliconFlowVideoGenerator(base_url, api_key, model,
+                                         max_wait_s=int(os.environ.get("VIDEO_MAX_WAIT_S", "2400")))
     return VideoGenerator(base_url, api_key, model)

@@ -105,6 +105,7 @@ latency_budget = {
 # 生成链
 image_max_retry = int(_env("IMAGE_MAX_RETRY", "2"))      # 一致性自检不过时的重试上限
 video_fallback = _env("VIDEO_FALLBACK", "kenburns")      # 视频超时降级：kenburns | static
+video_parallel = int(_env("VIDEO_PARALLEL", "4"))        # 图生视频并发等待数（整本一次提交）
 
 # 缓存
 qa_cache_size = int(_env("QA_CACHE_SIZE", "256"))

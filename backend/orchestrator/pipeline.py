@@ -103,7 +103,8 @@ class ColdPipeline:
         return cards
 
     def generate(self, book_id, pages, cards, bible, out_dir) -> List[VideoSegment]:
-        shots = []
+        # 阶段一：分镜 / 画面 / 配音（有页序依赖：本页首帧参考上一页尾帧）
+        plan = []
         prev_keyframe = None
         for page in pages:
             with self.bus.step("storyboard", page=page.page_no):
@@ -111,14 +112,20 @@ class ColdPipeline:
             with self.bus.step("imagegen", page=page.page_no, retry_cap=config.image_max_retry):
                 keyframe = self.imagegen.generate(page, shot, cards, out_dir,
                                                    prev_frame=prev_keyframe)
-            with self.bus.step("videogen", page=page.page_no):
-                clip = self.videogen.generate(page, shot, keyframe, out_dir,
-                                               fallback=config.video_fallback)
             with self.bus.step("voice", page=page.page_no):
                 audio = self.voice.render(shot, out_dir)
-            shots.append((page, shot, clip, audio))
+            plan.append({"page": page, "shot": shot, "keyframe": keyframe, "audio": audio})
             prev_keyframe = keyframe
             self.bible.tick(bible, page, shot)                          # 翻页更新圣经
+
+        # 阶段二：整本一次性提交图生视频、并行等出队（排队才是瓶颈，串行会线性叠加）
+        with self.bus.step("videogen", pages=len(plan)):
+            clips = self.videogen.generate_batch(
+                [(p["page"], p["shot"], p["keyframe"]) for p in plan],
+                out_dir, fallback=config.video_fallback,
+                log=lambda m: self.bus.emit("videogen", "progress", msg=m))
+        shots = [(p["page"], p["shot"], clips.get(p["page"].page_no), p["audio"])
+                 for p in plan]
 
         with self.bus.step("compose", pages=len(pages)):
             final = self.compose.merge(shots, out_dir)

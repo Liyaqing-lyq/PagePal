@@ -292,3 +292,44 @@ def main():
     
     if not result:
         sys.exit(1)
+
+
+# ---------------- 本地合成兜底（音效服务端点未配置时） ----------------
+# 按关键词把音效描述映射到一段 ffmpeg 合成的环境音/提示音，
+# 避免出现"整段静音"，让旁白之间至少有一层可听的氛围声。
+_AMBIENT_RULES = [
+    (("风", "呼呼"), "anoisesrc=d={d}:c=pink:a=0.35,lowpass=f=600,tremolo=f=0.4:d=0.8"),
+    (("水", "海浪", "浪", "溪", "河", "雨滴"), "anoisesrc=d={d}:c=brown:a=0.4,lowpass=f=500,tremolo=f=0.7:d=0.7"),
+    (("雨",), "anoisesrc=d={d}:c=white:a=0.25,highpass=f=800,lowpass=f=6000"),
+    (("铃", "叮", "星光", "闪"), "sine=f=1174:d={d},tremolo=f=3:d=0.9,volume=0.5"),
+    (("鸟", "啾", "虫", "鸣"), "sine=f=2100:d={d},tremolo=f=7:d=0.85,volume=0.35"),
+    (("脚步", "沙沙", "叶", "草"), "anoisesrc=d={d}:c=brown:a=0.3,highpass=f=1500,tremolo=f=2:d=0.6"),
+    (("心跳", "鼓", "咚"), "sine=f=90:d={d},tremolo=f=1.6:d=0.9,volume=0.6"),
+]
+_DEFAULT_AMBIENT = "anoisesrc=d={d}:c=pink:a=0.18,lowpass=f=1200"
+
+
+def synthesize_ambient(prompt: str, duration: float, output_file: str,
+                       sample_rate: int = 16000) -> bool:
+    """用 ffmpeg 合成一段简易氛围音；关键词未命中时用柔和粉噪声。"""
+    import subprocess
+    from backend.services.media import ffmpeg_exe, ffmpeg_available
+    if not ffmpeg_available():
+        return False
+    d = max(0.6, min(float(duration or 2), 8.0))
+    rule = _DEFAULT_AMBIENT
+    for keys, filt in _AMBIENT_RULES:
+        if any(k in prompt for k in keys):
+            rule = filt
+            break
+    af = (rule.format(d=d) + f",afade=t=in:st=0:d=0.25,"
+          f"afade=t=out:st={max(d - 0.35, 0.01):.2f}:d=0.35")
+    cmd = [ffmpeg_exe(), "-y", "-f", "lavfi", "-i", af,
+           "-ar", str(sample_rate), "-ac", "1", str(output_file)]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, timeout=120)
+        from pathlib import Path
+        p = Path(output_file)
+        return p.exists() and p.stat().st_size > 0
+    except Exception:
+        return False

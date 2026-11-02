@@ -31,6 +31,25 @@ class Store:
         (self.data_dir / "bookshelf.json").write_text(
             json.dumps(shelf, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    # ---------- 亲子声线（克隆音色） ----------
+    def voices(self) -> list:
+        """已注册的家长音色列表：[{name, uri, created_at}]"""
+        path = self.data_dir / "voices.json"
+        if not path.exists():
+            return []
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return data.get("voices", []) if isinstance(data, dict) else list(data)
+        except Exception:
+            return []
+
+    def add_voice(self, voice: dict):
+        path = self.data_dir / "voices.json"
+        voices = self.voices()
+        voices.append(voice)
+        path.write_text(json.dumps({"voices": voices}, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
+
     # ---------- 结构化产物 ----------
     def load_structured(self, book_id: str) -> dict:
         out = config.OUTPUT_DIR / book_id

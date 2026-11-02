@@ -1,0 +1,141 @@
+"""语音合成客户端工厂：
+- 硅基流动：POST /v1/audio/speech（CosyVoice2 / fish-speech），支持系统预置音色与
+  用户上传音色（uri 形如 speech:名字:xxx），后者即"亲子声线克隆"的落点；
+- 比赛网关：沿用参考代码 TTSGenerator 的 SSE 协议。
+任何一路失败都由调用方退到 edge-tts，保证现场永远有人声。
+"""
+
+import os
+from pathlib import Path
+
+import requests
+
+from backend.services.tts_client import TTSGenerator
+
+# 系统预置音色（男女各四档，按绘本角色气质映射）
+SF_VOICES = {
+    "narrator": "FunAudioLLM/CosyVoice2-0.5B:claire",   # 温柔女声：主讲旁白
+    "child": "FunAudioLLM/CosyVoice2-0.5B:diana",       # 欢快女声：小主角
+    "boy": "FunAudioLLM/CosyVoice2-0.5B:david",         # 欢快男声
+    "girl": "FunAudioLLM/CosyVoice2-0.5B:bella",        # 热情女声
+    "male": "FunAudioLLM/CosyVoice2-0.5B:alex",         # 稳重男声
+    "female": "FunAudioLLM/CosyVoice2-0.5B:anna",       # 稳重女声
+}
+SF_DEFAULT_VOICE = SF_VOICES["narrator"]
+SF_MODEL = os.environ.get("TTS_MODEL", "FunAudioLLM/CosyVoice2-0.5B")
+
+
+def _normalize_wav(path: Path):
+    """服务端返回的是流式 WAV（头里长度字段不准），重写成标准 wav，
+    否则后续用 wave 模块按帧拼接会算出荒谬的时长。"""
+    import subprocess
+    try:
+        from backend.services.media import ffmpeg_available, ffmpeg_exe
+        if not ffmpeg_available():
+            return
+        tmp = path.with_suffix(".raw.wav")
+        path.replace(tmp)
+        subprocess.run([ffmpeg_exe(), "-y", "-i", str(tmp),
+                        "-ar", "16000", "-ac", "1", str(path)],
+                       check=True, capture_output=True, timeout=60)
+        tmp.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
+class SiliconFlowTTS:
+    """硅基流动语音合成：一次请求出整段音频（wav，16k 单声道便于后续拼接）。"""
+
+    def __init__(self, api_url, api_key, model=SF_MODEL, voice=SF_DEFAULT_VOICE):
+        # 兼容三种写法：完整 .../v1/audio/speech、.../v1、裸域名
+        root = (api_url or "https://api.siliconflow.cn/v1").rstrip("/")
+        if not root.endswith("/audio/speech"):
+            if not root.endswith("/v1"):
+                root += "/v1"
+            root += "/audio/speech"
+        self.url = root
+        self.base_root = root[: -len("/audio/speech")].rstrip("/")
+        self.api_key = api_key
+        self.headers = {"Authorization": f"Bearer {api_key}",
+                        "Content-Type": "application/json"}
+        self.model = model
+        self.voice = voice
+
+    def with_voice(self, voice: str):
+        """按角色切换音色（也接受 speech:xxx 形式的用户克隆音色 uri）。"""
+        return SiliconFlowTTS(self.base_root, self.api_key, self.model,
+                              voice or self.voice)
+
+    def infer_text(self, text, output_file=None, lang="cn", emotion="", speed=None):
+        payload = {
+            "model": self.model,
+            "input": text,
+            "voice": self.voice,
+            "response_format": "wav",
+            "sample_rate": 16000,
+            "stream": False,
+            "speed": speed or (1.05 if emotion == "excited" else
+                               0.95 if emotion == "sad" else 1.0),
+        }
+        if emotion:
+            # CosyVoice2 能理解自然语言指令，用它带情绪，不做 SSML
+            payload["input"] = f"用{emotion}的语气说：{text}"
+        try:
+            resp = requests.post(self.url, headers=self.headers, json=payload,
+                                 timeout=90)
+            if resp.status_code != 200:
+                print(f"[tts] 合成失败 HTTP {resp.status_code}: {resp.text[:160]}")
+                return False
+            if not resp.content:
+                return False
+            out = Path(output_file)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(resp.content)
+            _normalize_wav(out)
+            return out.exists() and out.stat().st_size > 1024
+        except Exception as e:
+            print(f"[tts] 合成异常: {e}")
+            return False
+
+    @staticmethod
+    def upload_voice(api_key, audio_path, custom_name, transcript=""):
+        """上传参考音频注册音色（亲子声线克隆）：返回 uri，失败返回 None。"""
+        url = "https://api.siliconflow.cn/v1/uploads/audio/voice"
+        headers = {"Authorization": f"Bearer {api_key}"}
+        try:
+            with open(audio_path, "rb") as f:
+                files = {"file": (Path(audio_path).name, f, "audio/mpeg")}
+                data = {"model": SF_MODEL, "customName": custom_name,
+                        "text": transcript or "这是一段伴读的声音。"}
+                resp = requests.post(url, headers=headers, files=files,
+                                    data=data, timeout=120)
+            if resp.status_code != 200:
+                print(f"[tts] 音色注册失败 HTTP {resp.status_code}: {resp.text[:160]}")
+                return None
+            return (resp.json() or {}).get("uri")
+        except Exception as e:
+            print(f"[tts] 音色注册异常: {e}")
+            return None
+
+
+def create_tts_generator(api_url, api_key="", model=SF_MODEL):
+    """按端点自动选协议；未配置时返回 None（调用方走 edge-tts）。"""
+    if not api_url:
+        return None
+    if "siliconflow" in api_url.lower():
+        return SiliconFlowTTS(api_url, api_key, model)
+    return TTSGenerator(api_url, "", [])
+
+
+def voice_for_role(role: str) -> str:
+    """角色名 -> 预置音色（按常见绘本角色气质粗分）。"""
+    r = (role or "").strip()
+    if r in SF_VOICES:
+        return SF_VOICES[r]
+    if r in ("narrator", "旁白", " narrator"):
+        return SF_VOICES["narrator"]
+    if any(k in r for k in ("爸", "叔叔", "爷爷", "先生", "熊", "狮", "虎", "龙")):
+        return SF_VOICES["male"]
+    if any(k in r for k in ("妈", "阿姨", "奶奶", "小姐", "兔", "猫", "鹿")):
+        return SF_VOICES["female"]
+    return SF_VOICES["child"]

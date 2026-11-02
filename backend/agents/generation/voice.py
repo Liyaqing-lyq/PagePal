@@ -9,8 +9,9 @@ from typing import Dict, Optional
 
 from backend import config
 from backend.services.tts_client import TTSGenerator
-from backend.services.sfx_client import AudioGenerator
+from backend.services.sfx_client import AudioGenerator, synthesize_ambient
 from backend.services.text_clean import speakable, is_speakable
+from backend.services.voice_client import create_tts_generator, voice_for_role
 
 # 角色 -> 基础音色映射（与前端音色表一致；克隆音色以 book 级配置覆盖）
 DEFAULT_VOICE_MAP = {"narrator": "tianmeixiaoyuan"}
@@ -23,7 +24,18 @@ EMOTION_PROMPT = {
 }
 
 _SFX_RE = re.compile(r"(<SFX>)(.*?)(</SFX>)", re.DOTALL)
+_tts_client = None
 _sfx_gen = None
+
+
+def _get_tts():
+    """TTS 客户端：未配置时返回 None，调用方退到 edge-tts。"""
+    global _tts_client
+    if _tts_client is None:
+        _tts_client = create_tts_generator(config.tts_api_url,
+                                           getattr(config, "tts_api_key", ""),
+                                           getattr(config, "tts_model", ""))
+    return _tts_client
 
 
 def _get_sfx():
@@ -96,21 +108,21 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
 
     clips = []
     for idx, (text, is_sfx) in enumerate(_split_sfx(shot.get("narration", ""))):
-        clips.append(_render_narration(text, is_sfx, idx, audio_dir))
+        clips.append(_render_narration(text, is_sfx, idx, audio_dir,
+                                       narrator_voice=narrator_voice))
 
     for line in shot.get("lines", []):
         role = line.get("role", "narrator")
-        if role not in voice_map:
-            voice_map[role] = DEFAULT_VOICE_MAP["narrator"]
         spoken_text = speakable(line.get("text", ""))
         if not is_speakable(spoken_text):
             continue  # 读不出来的台词宁可跳过，也不让合成念出杂音
         out = audio_dir / f"line_{len(clips):02d}.wav"
         spoken = False
         if _tts_ready():
-            prompt = EMOTION_PROMPT.get(line.get("emotion", ""), "")
-            gen = TTSGenerator(config.tts_api_url, prompt, [])
-            spoken = gen.infer_text(spoken_text, output_file=str(out))
+            emotion = EMOTION_PROMPT.get(line.get("emotion", ""), "")
+            spoken = _cloud_tts(spoken_text, out, role,
+                                emotion=emotion,
+                                narrator_voice=narrator_voice)
         if not spoken:
             spoken = _edge_tts(spoken_text, out,
                               EDGE_VOICE_MAP.get(role, EDGE_VOICE_MAP["default"]))
@@ -121,21 +133,46 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
     return merged
 
 
-def _render_narration(text: str, is_sfx: bool, idx: int, audio_dir: Path) -> Path:
+def _cloud_tts(text: str, out: Path, role: str = "narrator", emotion: str = "",
+               narrator_voice: Optional[str] = None) -> bool:
+    """云端 TTS：按角色选音色，按情绪调语速；家长克隆音色优先覆盖旁白。"""
+    gen = _get_tts()
+    if gen is None:
+        return False
+    try:
+        # speech: 开头的 uri 是注册过的家长音色（亲子声线克隆）
+        if narrator_voice and (role in ("narrator", "旁白") or ":" in str(narrator_voice)):
+            voice = narrator_voice
+        else:
+            voice = voice_for_role(role)
+        if hasattr(gen, "with_voice"):
+            gen = gen.with_voice(voice)
+        return bool(gen.infer_text(text, output_file=str(out), emotion=emotion))
+    except Exception as e:
+        print(f"[voice] 云端 TTS 失败: {e}")
+        return False
+
+
+def _render_narration(text: str, is_sfx: bool, idx: int, audio_dir: Path,
+                      narrator_voice: Optional[str] = None) -> Path:
     out = audio_dir / f"seg_{idx:02d}.wav"
     if is_sfx:
         try:
             path = _get_sfx().generate(prompt=f"音效：{text}", duration=2,
                                        output_file=str(out))
-            return Path(path) if path else _silence(out)
+            if path:
+                return Path(path)
         except Exception:
-            return _silence(out)
+            pass
+        # 音效服务不可用时本地合成一段氛围音，而不是留静音
+        if synthesize_ambient(text, 2, str(out)):
+            return out
+        return _silence(out)
     clean = speakable(text)
     if not is_speakable(clean):
         return _silence(out)  # 读不出来的旁白用短静音占位，时间轴不乱
     if _tts_ready():
-        gen = TTSGenerator(config.tts_api_url, "", [])
-        if gen.infer_text(clean, output_file=str(out)):
+        if _cloud_tts(clean, out, role="narrator", narrator_voice=narrator_voice):
             return out
     if _edge_tts(clean, out):
         return out

@@ -54,7 +54,11 @@ class ColdPipeline:
 
         # 3. 逐页生成（分镜 -> 画面 -> 视频 -> 配音 -> 合成），页间流水并行由 videogen 内部调度
         bible = self.bible.load(book_id)
-        segments = self.generate(book_id, pages, cards, bible, out_dir)
+        # 家长注册过伴读音色就用他的声音（创新点⑩），没注册走默认旁白音色
+        voices = Store(config.DATA_DIR).voices()
+        narrator_voice = voices[-1].get("uri") if voices else None
+        segments = self.generate(book_id, pages, cards, bible, out_dir,
+                                 narrator_voice=narrator_voice)
 
         # 4. 索引与安全过滤
         for seg in segments:
@@ -126,7 +130,8 @@ class ColdPipeline:
                      timeline=len(bible.timeline))
         return cards
 
-    def generate(self, book_id, pages, cards, bible, out_dir) -> List[VideoSegment]:
+    def generate(self, book_id, pages, cards, bible, out_dir,
+                 narrator_voice: Optional[str] = None) -> List[VideoSegment]:
         # 阶段一：分镜 / 画面 / 配音（有页序依赖：本页首帧参考上一页尾帧）
         plan = []
         prev_keyframe = None
@@ -137,7 +142,7 @@ class ColdPipeline:
                 keyframe = self.imagegen.generate(page, shot, cards, out_dir,
                                                    prev_frame=prev_keyframe)
             with self.bus.step("voice", page=page.page_no):
-                audio = self.voice.render(shot, out_dir)
+                audio = self.voice.render(shot, out_dir, narrator_voice=narrator_voice)
             plan.append({"page": page, "shot": shot, "keyframe": keyframe, "audio": audio})
             prev_keyframe = keyframe
             self.bible.tick(bible, page, shot)                          # 翻页更新圣经

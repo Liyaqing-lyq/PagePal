@@ -338,13 +338,60 @@ def bookshelf():
     return store.bookshelf()
 
 
+@app.post("/api/voice/register")
+async def voice_register(file: UploadFile = File(...), name: str = "家长",
+                         transcript: str = ""):
+    """家长录一段声音注册伴读音色（创新点⑩）：上传参考音频换回音色 uri，
+    uri 存进 data/voices.json，后续冷链路的旁白自动用这个音色。"""
+    if not _endpoint_ready(config.voice_clone_tts_api_url):
+        raise HTTPException(503, "音色注册服务未配置")
+    voice_dir = config.DATA_DIR / "voices"
+    voice_dir.mkdir(parents=True, exist_ok=True)
+    src = voice_dir / f"{uuid.uuid4().hex[:10]}_{Path(file.filename or 'voice.wav').name}"
+    with open(src, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+
+    from backend.services.voice_client import SiliconFlowTTS
+    uri = SiliconFlowTTS.upload_voice(config.tts_api_key, str(src),
+                                      name[:20] or "家长", transcript)
+    if not uri:
+        raise HTTPException(502, "音色注册失败，请更换一段更清晰的录音")
+    from datetime import datetime
+    record = {"name": name, "uri": uri, "sample": str(src),
+              "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    store.add_voice(record)
+    return record
+
+
+@app.get("/api/voice/list")
+def voice_list():
+    return {"voices": store.voices()}
+
+
 @app.post("/api/tts")
 def tts(body: dict):
-    from backend.services.tts_client import TTSGenerator
-    gen = TTSGenerator(config.tts_api_url, "", [])
+    """单句合成（供前端试听/热链路用）：优先云端端点，失败退 edge-tts。"""
+    from backend.services.voice_client import create_tts_generator, voice_for_role
+    from backend.agents.generation.voice import _edge_tts
+    from backend.services.text_clean import speakable, is_speakable
+    text = speakable(body.get("text", ""))
+    if not is_speakable(text):
+        raise HTTPException(400, "文本不可朗读")
     out = config.OUTPUT_DIR / "tts_cache" / f"{uuid.uuid4().hex[:10]}.wav"
     out.parent.mkdir(parents=True, exist_ok=True)
-    if not gen.infer_text(body.get("text", ""), output_file=str(out),
-                          lang=body.get("lang", "cn")):
+    ok = False
+    if _endpoint_ready(config.tts_api_url):
+        gen = create_tts_generator(config.tts_api_url, config.tts_api_key,
+                                   config.tts_model)
+        if gen is not None:
+            try:
+                ok = bool(gen.with_voice(voice_for_role(body.get("role", "narrator")))
+                          .infer_text(text, output_file=str(out),
+                                      emotion=body.get("emotion", "")))
+            except Exception:
+                ok = False
+    if not ok:
+        ok = _edge_tts(text, out)
+    if not ok:
         raise HTTPException(502, "tts failed")
     return FileResponse(str(out), media_type="audio/wav")

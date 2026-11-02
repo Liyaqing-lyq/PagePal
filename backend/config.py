@@ -56,9 +56,11 @@ image2video_url = _env("IMAGE2VIDEO_URL")
 image2video_api_key = _env("IMAGE2VIDEO_API_KEY")
 image2video_model = _env("IMAGE2VIDEO_MODEL", "doubao-seedance-1.0-lite-i2v")
 
-# TTS / 语音克隆
+# TTS / 语音克隆（硅基流动走 /v1/audio/speech；未配置自动退 edge-tts）
 tts_api_url = _env("TTS_API_URL")
-voice_clone_tts_api_url = _env("VOICE_CLONE_TTS_API_URL")
+tts_api_key = _env("TTS_API_KEY", _env("LLM_API_KEY"))
+tts_model = _env("TTS_MODEL", "FunAudioLLM/CosyVoice2-0.5B")
+voice_clone_tts_api_url = _env("VOICE_CLONE_TTS_API_URL", _env("TTS_API_URL"))
 enroll_server_url = _env("ENROLL_SERVER_URL")
 
 # 音效 / 背景音乐

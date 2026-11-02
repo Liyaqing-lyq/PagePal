@@ -36,6 +36,10 @@ deploy\start.bat
 # 3. 一键跑通一本绘本（冷链路）
 python -m pipeline.run_book path/to/pages_dir
 
+# 4. 打开看效果
+#    系统总览:   http://localhost:5000/            （健康状态 / 导入 / Agent 轨迹 / 问答）
+#    阅读工作区: http://localhost:5000/read.html   （翻页看动画 / 点画面识别 / 带出处问答 / 伴读小测）
+
 # 4. 跑测试
 python tests/test_schemas.py
 python tests/test_guard.py

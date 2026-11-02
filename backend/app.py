@@ -172,14 +172,37 @@ def book_artifacts(book_id: str):
         rel = quote(p.relative_to(config.OUTPUT_DIR).as_posix())
         return f"/api/{kind}/{rel}"
 
+    import re as _re
+
+    def clean_text(s: str) -> str:
+        """去掉音效标记等生成期内部记号，压掉多余空行。"""
+        s = _re.sub(r"<SFX>.*?</SFX>", "", s or "", flags=_re.S)
+        return _re.sub(r"\n{2,}", "\n", s).strip()
+
+    def clean_scene(s: str) -> str:
+        """VL 偶发把整个 JSON 串当描述返回，这里尽力拆出纯描述。"""
+        s = (s or "").strip()
+        if s.startswith("{") or s.startswith("('"):
+            try:
+                import ast
+                data = ast.literal_eval(s)
+                if isinstance(data, dict):
+                    s = str(data.get("vlm_description") or "")
+            except Exception:
+                # 串可能被截断解析不了，退回正则直接抠描述字段
+                m = _re.search(r"vlm_description['\"]?\s*[:：]\s*['\"]([^'\"]+)", s)
+                if m:
+                    s = m.group(1)
+        return s.split("\n")[0][:120]
+
     pages = []
     for p in data["pages"]:
         no = int(p["page_no"])
         seg = segs.get(no)
         rec = {
             "page_no": no,
-            "text": seg.caption if seg else "",
-            "scene": p.get("vlm_description", ""),
+            "text": clean_text(seg.caption) if seg else clean_text(p.get("ocr_text", "")),
+            "scene": clean_scene(p.get("vlm_description", "")),
             "characters": p.get("characters", []),
             "ocr_text": p.get("ocr_text", ""),
             "image_path": p.get("image_path", ""),

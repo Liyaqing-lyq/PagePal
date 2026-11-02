@@ -14,16 +14,43 @@ _llm = None
 
 
 def _safe_json(raw):
-    """从模型返回里抠 JSON；失败返回 None。"""
+    """从模型返回里抠 JSON；失败返回 None。
+    模型偶发返回 Python 字典字面量（单引号、可能截断），JSON 解析失败，
+    这里再补一层 literal_eval / 正则兜底，避免整串 JSON 被当作描述写进产物。"""
     try:
         return _parse_json_block(raw)
     except Exception:
-        try:
-            import re
-            m = re.search(r"\{[\s\S]*\}", str(raw))
-            return json.loads(m.group()) if m else None
-        except Exception:
+        pass
+    import re
+    import ast
+    try:
+        m = re.search(r"\{[\s\S]*\}", str(raw))
+        if not m:
             return None
+        return json.loads(m.group())
+    except Exception:
+        pass
+    try:
+        data = ast.literal_eval(str(raw).strip())
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _plain_text_of(raw) -> str:
+    """把一段可能夹着 JSON/字典串的模型输出，收敛成一句能读出来的话。"""
+    raw = str(raw or "").strip()
+    data = _safe_json(raw)
+    if isinstance(data, dict):
+        for key in ("vlm_description", "description", "summary", "text"):
+            val = data.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    import re
+    m = re.search(r"vlm_description['\"][\s]*[:：][\s]*['\"]([^'\"]+)", raw)
+    if m:
+        return m.group(1).strip()
+    return raw
 
 SCHEMA_HINT = """{
   "vlm_description": "一句话描述画面发生了什么",
@@ -69,9 +96,15 @@ def describe_page(image_path: Path, ocr_result: Dict) -> Dict:
     })
     data = _safe_json(raw)
     if data is None:
-        # 兜底：文本模型无法出 JSON 时退化为纯描述
-        data = {"vlm_description": str(raw)[:200], "characters": [], "scene": "",
+        # 兜底：文本模型无法出 JSON 时退化为纯描述（先剥掉 JSON/字典串外壳）
+        desc = _plain_text_of(raw)[:200]
+        data = {"vlm_description": desc, "characters": [], "scene": "",
                 "image_regions": [], "narrative_event": "", "emotion": "", "age_fit": "3-6"}
+    # 二次保险：任何字段都不允许带结构化痕迹（会被 TTS 念出来）
+    for k in ("vlm_description", "narrative_event", "scene", "emotion"):
+        v = data.get(k)
+        if isinstance(v, str) and ("{" in v or "bbox" in v or "vlm_" in v):
+            data[k] = _plain_text_of(v)[:200]
     return data
 
 

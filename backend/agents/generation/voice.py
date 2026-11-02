@@ -10,6 +10,7 @@ from typing import Dict, Optional
 from backend import config
 from backend.services.tts_client import TTSGenerator
 from backend.services.sfx_client import AudioGenerator
+from backend.services.text_clean import speakable, is_speakable
 
 # 角色 -> 基础音色映射（与前端音色表一致；克隆音色以 book 级配置覆盖）
 DEFAULT_VOICE_MAP = {"narrator": "tianmeixiaoyuan"}
@@ -101,14 +102,17 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
         role = line.get("role", "narrator")
         if role not in voice_map:
             voice_map[role] = DEFAULT_VOICE_MAP["narrator"]
+        spoken_text = speakable(line.get("text", ""))
+        if not is_speakable(spoken_text):
+            continue  # 读不出来的台词宁可跳过，也不让合成念出杂音
         out = audio_dir / f"line_{len(clips):02d}.wav"
         spoken = False
         if _tts_ready():
             prompt = EMOTION_PROMPT.get(line.get("emotion", ""), "")
             gen = TTSGenerator(config.tts_api_url, prompt, [])
-            spoken = gen.infer_text(line.get("text", ""), output_file=str(out))
+            spoken = gen.infer_text(spoken_text, output_file=str(out))
         if not spoken:
-            spoken = _edge_tts(line.get("text", ""), out,
+            spoken = _edge_tts(spoken_text, out,
                               EDGE_VOICE_MAP.get(role, EDGE_VOICE_MAP["default"]))
         if spoken:
             clips.append(out)
@@ -126,11 +130,14 @@ def _render_narration(text: str, is_sfx: bool, idx: int, audio_dir: Path) -> Pat
             return Path(path) if path else _silence(out)
         except Exception:
             return _silence(out)
+    clean = speakable(text)
+    if not is_speakable(clean):
+        return _silence(out)  # 读不出来的旁白用短静音占位，时间轴不乱
     if _tts_ready():
         gen = TTSGenerator(config.tts_api_url, "", [])
-        if gen.infer_text(text, output_file=str(out)):
+        if gen.infer_text(clean, output_file=str(out)):
             return out
-    if _edge_tts(text, out):
+    if _edge_tts(clean, out):
         return out
     return _silence(out)
 

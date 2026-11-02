@@ -181,20 +181,9 @@ def book_artifacts(book_id: str):
         return _re.sub(r"\n{2,}", "\n", s).strip()
 
     def clean_scene(s: str) -> str:
-        """VL 偶发把整个 JSON 串当描述返回，这里尽力拆出纯描述。"""
-        s = (s or "").strip()
-        if s.startswith("{") or s.startswith("('"):
-            try:
-                import ast
-                data = ast.literal_eval(s)
-                if isinstance(data, dict):
-                    s = str(data.get("vlm_description") or "")
-            except Exception:
-                # 串可能被截断解析不了，退回正则直接抠描述字段
-                m = _re.search(r"vlm_description['\"]?\s*[:：]\s*['\"]([^'\"]+)", s)
-                if m:
-                    s = m.group(1)
-        return s.split("\n")[0][:120]
+        """VL 偶发把整个 JSON 串当描述返回，用朗读净化把描述抠出来。"""
+        from backend.services.text_clean import speakable
+        return speakable(s).split("\n")[0][:120]
 
     pages = []
     for p in data["pages"]:

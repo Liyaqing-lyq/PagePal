@@ -1,7 +1,7 @@
 # PagePal 项目交接文档
 
 > 用途：在新会话窗口里，让接手的助手读完本文档即可无缝继续工作。
-> 最后更新：2026-11-03 01:30（本轮优化后）
+> 最后更新：2026-11-03 01:35（本轮优化后，已全部推送到 GitHub）
 > 项目路径：`C:\Users\85984\WorkBuddy\2026-10-30-13-31-04\pagepal`
 
 ---
@@ -206,6 +206,6 @@ Key 是同一个硅基流动 key（`sk-olhv...`），DeepSeek 是另一个 key�
 ## 八、当前可直接查看的成果
 
 - 成片：`output/book_i2v_full/final.mp4`（44.9s，AI 重绘 + 真图生视频 + 分角色配音 + 页间转场）
-- 阅读工作区：`http://127.0.0.1:8300/read.html?book=book_i2v_full`
-- 评测报告：`eval/report.md`
-- 最近提交：`dc19721 检索与体验优化`
+- 阅读工作区：`http://127.0.0.1:8300/read.html?book=book_i2v_full`（含 🎤 语音提问、本页可点热区胶囊）
+- 评测报告：`eval/report.md`（隐藏题库样例：`eval/query_set.json`）
+- **Git 状态：`874e3a3` 已推送到 origin/main，未推送数 0**（2026-11-03 01:35）

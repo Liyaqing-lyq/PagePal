@@ -12,6 +12,19 @@ from backend.services.vlm_client import ImageObjectAnalyzer
 _analyzer = None
 _llm = None
 
+
+def _safe_json(raw):
+    """从模型返回里抠 JSON；失败返回 None。"""
+    try:
+        return _parse_json_block(raw)
+    except Exception:
+        try:
+            import re
+            m = re.search(r"\{[\s\S]*\}", str(raw))
+            return json.loads(m.group()) if m else None
+        except Exception:
+            return None
+
 SCHEMA_HINT = """{
   "vlm_description": "一句话描述画面发生了什么",
   "characters": ["出场角色名，与原绘本命名一致"],
@@ -104,7 +117,7 @@ def check_style_consistency(image_path: Path, card) -> float:
     低于阈值由 imagegen 决定重试。"""
     global _llm
     if _llm is None:
-        _llm = LLMClient(config.image_model)
+        _llm = LLMClient()  # 评审走主 LLM；不要把 VL 模型名发到文本网关
     analyzer = _get_analyzer()
     refs = card.ref_images[:1]
     if not refs:

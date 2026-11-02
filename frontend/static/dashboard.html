@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PagePal · 纸书智伴 — 系统总览</title>
+<style>
+  :root {
+    --bg: #f6f3ec;
+    --panel: #ffffff;
+    --ink: #3d3529;
+    --sub: #8a8071;
+    --accent: #d98e32;
+    --accent-soft: #f7ecd9;
+    --ok: #3d9a6c;
+    --bad: #c05b4d;
+    --line: #e8e2d5;
+    --mono: "Cascadia Code", Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    padding: 28px 32px 48px;
+  }
+  header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 22px; }
+  header h1 { font-size: 22px; letter-spacing: 1px; }
+  header h1 span { color: var(--accent); }
+  header .ver { color: var(--sub); font-size: 13px; }
+  header .dot { margin-left: auto; font-size: 13px; color: var(--sub); }
+  header .dot i {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--bad); margin-right: 6px; vertical-align: middle;
+    transition: background .3s;
+  }
+  header .dot i.on { background: var(--ok); }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 18px 20px;
+  }
+  .card h2 {
+    font-size: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .card h2::before {
+    content: ""; width: 4px; height: 14px; background: var(--accent);
+    border-radius: 2px; display: inline-block;
+  }
+  .card h2 .tip { font-size: 12px; color: var(--sub); font-weight: normal; margin-left: auto; }
+
+  /* 服务健康 */
+  .health-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .h-item {
+    background: var(--accent-soft); border-radius: 8px; padding: 12px 10px;
+    text-align: center;
+  }
+  .h-item .name { font-size: 13px; font-weight: bold; }
+  .h-item .st { font-size: 12px; margin-top: 6px; color: var(--sub); }
+  .h-item.on { background: #e3f2e9; }
+  .h-item.on .st { color: var(--ok); }
+  .h-item.off { background: #f3ece7; }
+  .h-item.off .st { color: var(--bad); }
+
+  /* 书架 */
+  .book { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px dashed var(--line); }
+  .book:last-child { border-bottom: none; }
+  .book .icon {
+    width: 34px; height: 44px; border-radius: 3px; flex: none;
+    background: linear-gradient(150deg, var(--accent), #b9772a);
+    color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center;
+    writing-mode: vertical-rl; letter-spacing: 2px;
+  }
+  .book .meta { flex: 1; }
+  .book .meta b { font-size: 14px; display: block; }
+  .book .meta small { color: var(--sub); font-size: 12px; }
+  .empty { color: var(--sub); font-size: 13px; text-align: center; padding: 18px 0; }
+
+  /* 轨迹 */
+  #trace-log {
+    font-family: var(--mono); font-size: 12px; line-height: 1.7;
+    background: #2f2b24; color: #d8d0bf; border-radius: 8px;
+    padding: 12px 14px; height: 300px; overflow-y: auto;
+  }
+  #trace-log .ev-ok { color: #7fd0a0; }
+  #trace-log .ev-start { color: #e9c46a; }
+  #trace-log .ev-fail { color: #e08b7d; }
+  #trace-log .ev-retry { color: #c9a7f5; }
+  #trace-log .ev-fallback { color: #8fb8d9; }
+  #trace-log .sys { color: #7d7462; }
+  .trace-bar { display: flex; gap: 10px; margin-top: 10px; }
+  .trace-bar button {
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 6px; padding: 5px 14px; font-size: 12px; cursor: pointer;
+  }
+  .trace-bar button:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* 链路状态查询 */
+  .probe { display: flex; gap: 10px; }
+  .probe input {
+    flex: 1; border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 12px; font-size: 13px; font-family: var(--mono); outline: none;
+  }
+  .probe input:focus { border-color: var(--accent); }
+  .probe button {
+    border: none; background: var(--accent); color: #fff; border-radius: 6px;
+    padding: 8px 20px; font-size: 13px; cursor: pointer;
+  }
+  #probe-out {
+    margin-top: 12px; font-family: var(--mono); font-size: 12px;
+    white-space: pre-wrap; background: #faf8f3; border: 1px dashed var(--line);
+    border-radius: 6px; padding: 10px; min-height: 48px; color: var(--sub);
+  }
+
+  table.api { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.api td { padding: 6px 8px; border-bottom: 1px dashed var(--line); }
+  table.api td:first-child { font-family: var(--mono); color: var(--accent); white-space: nowrap; }
+  table.api td:last-child { color: var(--sub); }
+
+  .full { grid-column: 1 / -1; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .health-grid { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>PagePal <span>·</span> 纸书智伴</h1>
+  <span class="ver">系统总览 v0.1</span>
+  <span class="dot"><i id="conn-dot"></i><span id="conn-text">连接中…</span></span>
+</header>
+
+<div class="grid">
+
+  <div class="card">
+    <h2>模型服务健康 <span class="tip">读取 /health</span></h2>
+    <div class="health-grid" id="health"></div>
+    <div class="trace-bar"><button onclick="loadHealth()">重新检测</button></div>
+  </div>
+
+  <div class="card">
+    <h2>书架 <span class="tip">已导入绘本</span></h2>
+    <div id="bookshelf"></div>
+  </div>
+
+  <div class="card full">
+    <h2>Agent 编排轨迹 <span class="tip">实时 SSE 订阅 · 全量事件落盘 output/traces</span></h2>
+    <div id="trace-log"><div class="sys">正在建立事件订阅…</div></div>
+    <div class="trace-bar">
+      <button onclick="clearTrace()">清屏</button>
+      <button onclick="loadHistory()">载入历史轨迹</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>冷链路状态查询</h2>
+    <div class="probe">
+      <input id="probe-id" placeholder="输入 book_id，如 book_1a2b3c4d">
+      <button onclick="probe()">查询</button>
+    </div>
+    <div id="probe-out">输入导入接口返回的 book_id，查看冷链路当前进度。</div>
+  </div>
+
+  <div class="card">
+    <h2>接口一览</h2>
+    <table class="api">
+      <tr><td>POST /api/book/import</td><td>上传绘本页图，触发冷链路</td></tr>
+      <tr><td>POST /api/qa/stream</td><td>语音问答（SSE 流式，带证据出处）</td></tr>
+      <tr><td>POST /api/touch/identify</td><td>触控万物识别（坐标 → 实体）</td></tr>
+      <tr><td>GET /api/guide/next</td><td>页末引导提问</td></tr>
+      <tr><td>GET /api/guide/quiz</td><td>读后小测</td></tr>
+      <tr><td>GET /api/orchestrator/trace</td><td>编排轨迹 SSE / ?raw=true 历史查询</td></tr>
+    </table>
+  </div>
+
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* ---------- 服务健康 ---------- */
+const SVC_NAMES = { llm: "LLM 推理", tts: "语音合成", image: "文生图", video: "图生视频", asr: "语音识别" };
+async function loadHealth() {
+  try {
+    const r = await fetch("/health");
+    const h = await r.json();
+    $("health").innerHTML = Object.entries(h.model_endpoints).map(([k, ok]) =>
+      `<div class="h-item ${ok ? "on" : "off"}">
+         <div class="name">${SVC_NAMES[k] || k}</div>
+         <div class="st">${ok ? "已配置" : "未配置"}</div>
+       </div>`).join("");
+    setConn(true);
+  } catch (e) {
+    $("health").innerHTML = '<div class="empty">服务未响应，请确认后端已启动</div>';
+    setConn(false);
+  }
+}
+
+/* ---------- 书架 ---------- */
+async function loadBookshelf() {
+  try {
+    const r = await fetch("/api/bookshelf");
+    let d = await r.json();
+    if (!Array.isArray(d)) d = d.books || [];
+    $("bookshelf").innerHTML = d.length ? d.map(b =>
+      `<div class="book">
+         <div class="icon">绘本</div>
+         <div class="meta"><b>${b.name || b.id}</b>
+           <small>${b.story_topic || ""} ${b.main_role ? "· 主角：" + b.main_role : ""} ${b.created_at || ""}</small>
+         </div>
+       </div>`).join("")
+      : '<div class="empty">书架空空的——上传一本绘本，走完冷链路后会出现在这里</div>';
+  } catch (e) {
+    $("bookshelf").innerHTML = '<div class="empty">书架加载失败</div>';
+  }
+}
+
+/* ---------- 编排轨迹 ---------- */
+let es = null;
+function addTrace(line, cls) {
+  const log = $("trace-log");
+  const div = document.createElement("div");
+  div.className = cls || "";
+  div.textContent = line;
+  log.appendChild(div);
+  while (log.children.length > 200) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+function fmtRec(r) {
+  const t = new Date((r.ts || Date.now() / 1000) * 1000).toTimeString().slice(0, 8);
+  const extra = Object.entries(r)
+    .filter(([k]) => !["run_id", "agent", "event", "ts"].includes(k))
+    .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(" ");
+  return `[${t}] ${r.agent} · ${r.event}  ${extra}`;
+}
+function subscribeTrace() {
+  if (es) es.close();
+  es = new EventSource("/api/orchestrator/trace");
+  es.onopen = () => addTrace("事件订阅已建立，等待冷链路运行…", "sys");
+  es.onmessage = e => {
+    try {
+      const r = JSON.parse(e.data);
+      addTrace(fmtRec(r), "ev-" + (r.event || ""));
+    } catch (err) {}
+  };
+  es.onerror = () => { es.close(); es = null; };
+}
+function clearTrace() { $("trace-log").innerHTML = ""; }
+async function loadHistory() {
+  try {
+    const r = await fetch("/api/orchestrator/trace?raw=true");
+    const rows = await r.json();
+    if (!rows || !rows.length) { addTrace("暂无历史轨迹（还没有跑过冷链路）", "sys"); return; }
+    rows.forEach(rec => addTrace(fmtRec(rec), "ev-" + (rec.event || "")));
+  } catch (e) { addTrace("历史轨迹读取失败", "sys"); }
+}
+
+/* ---------- 冷链路查询 ---------- */
+async function probe() {
+  const id = $("probe-id").value.trim();
+  const out = $("probe-out");
+  if (!id) { out.textContent = "请输入 book_id"; return; }
+  try {
+    const r = await fetch(`/api/book/${encodeURIComponent(id)}/pipeline-status`);
+    out.textContent = JSON.stringify(await r.json(), null, 2);
+  } catch (e) { out.textContent = "查询失败：" + e.message; }
+}
+
+/* ---------- 连接状态 ---------- */
+function setConn(on) {
+  $("conn-dot").className = on ? "on" : "";
+  $("conn-text").textContent = on ? "服务在线" : "服务离线";
+}
+
+loadHealth();
+loadBookshelf();
+subscribeTrace();
+setInterval(loadHealth, 15000);
+</script>
+</body>
+</html>

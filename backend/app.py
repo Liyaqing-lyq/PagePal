@@ -28,23 +28,64 @@ app.mount("/static", StaticFiles(directory=str(_FRONTEND)), name="static")
 _jobs: dict = {}
 
 
+def _endpoint_ready(url) -> bool:
+    """非空、且不含占位符（xxxx / your-）才算已配置。"""
+    if not url or "xxxx" in url or "your-" in url:
+        return False
+    return url.startswith(("http://", "https://", "ws://", "wss://"))
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "model_endpoints": {
-        "llm": config.llm_url != "xxxx", "tts": config.tts_api_url != "xxxx",
-        "image": config.text2image_url != "xxxx", "video": config.image2video_url != "xxxx",
-        "asr": config.asr_ws_server_url != "xxxx",
+        "llm": _endpoint_ready(config.llm_url),
+        "tts": _endpoint_ready(config.tts_api_url),
+        "image": _endpoint_ready(config.text2image_url),
+        "video": _endpoint_ready(config.image2video_url),
+        "asr": _endpoint_ready(config.asr_ws_server_url),
     }}
 
 
 @app.get("/")
 def index():
+    return FileResponse(_FRONTEND / "dashboard.html")
+
+
+@app.get("/reader.html")
+def reader():
     return FileResponse(_FRONTEND / "reader.html")
 
 
 @app.get("/voice_register.html")
 def voice_register():
     return FileResponse(_FRONTEND / "voice_register.html")
+
+
+# ---------------- 生成产物媒体服务 ----------------
+
+def _safe_output_file(rel_path: str) -> Path:
+    """限制只能访问 output 目录内的产物，防路径穿越。"""
+    target = (config.OUTPUT_DIR / rel_path).resolve()
+    if not str(target).startswith(str(config.OUTPUT_DIR.resolve())):
+        raise HTTPException(403, "forbidden path")
+    if not target.exists():
+        raise HTTPException(404, "file not found")
+    return target
+
+
+@app.get("/api/image/{rel_path:path}")
+def serve_image(rel_path: str):
+    return FileResponse(str(_safe_output_file(rel_path)))
+
+
+@app.get("/api/video/{rel_path:path}")
+def serve_video(rel_path: str):
+    return FileResponse(str(_safe_output_file(rel_path)), media_type="video/mp4")
+
+
+@app.get("/api/audio/{rel_path:path}")
+def serve_audio(rel_path: str):
+    return FileResponse(str(_safe_output_file(rel_path)), media_type="audio/wav")
 
 
 # ---------------- 冷链路 ----------------

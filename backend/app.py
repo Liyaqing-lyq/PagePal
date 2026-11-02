@@ -175,8 +175,9 @@ def book_artifacts(book_id: str):
     import re as _re
 
     def clean_text(s: str) -> str:
-        """去掉音效标记等生成期内部记号，压掉多余空行。"""
+        """去掉音效标记等生成期内部记号，压掉多余空行与重复标点。"""
         s = _re.sub(r"<SFX>.*?</SFX>", "", s or "", flags=_re.S)
+        s = _re.sub(r"([，。！？、,\.!?])\1+", r"\1", s)
         return _re.sub(r"\n{2,}", "\n", s).strip()
 
     def clean_scene(s: str) -> str:

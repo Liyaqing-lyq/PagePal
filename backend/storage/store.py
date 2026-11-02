@@ -19,7 +19,10 @@ class Store:
         path = self.data_dir / "bookshelf.json"
         if not path.exists():
             return {"books": []}
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, list):  # 兼容旧版数组格式，统一收敛为 {"books": [...]}
+            data = {"books": data}
+        return data
 
     def upsert_book(self, book: dict):
         shelf = self.bookshelf()

@@ -24,8 +24,8 @@ SHOT_SCHEMA = """{
 
 def make_shot(page: PageData, bible: StoryBible,
               cards: List[CharacterCard] | None = None) -> Dict:
-    from backend.agents.understanding.storybook import _instance as bible_agent
-    context = bible_agent.context_for_generation(bible, page.page_no)
+    from backend.agents.understanding.storybook import _get_agent as _bible_get_agent
+    context = _bible_get_agent().context_for_generation(bible, page.page_no)
     card_hint = "、".join(c.name for c in (cards or [])) or "（未识别到角色）"
 
     llm = LLMClient(system_prompt=_SHOT_SYSTEM)

@@ -4,6 +4,8 @@ Ken Burns 用 ffmpeg 从关键帧推拉摇生成，保证"任何情况下都动�
 
 import base64
 import subprocess
+
+from backend.services.media import ffmpeg_exe, ffmpeg_available
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -55,12 +57,12 @@ def generate(page, shot: Dict, keyframe: Path, out_dir: Path,
 
 def _kenburns_clip(frame: Path, target: Path, duration: float = 6.0) -> Optional[Path]:
     """关键帧 + 缓慢推拉 = 最朴素的降级动画。"""
-    if not _has_ffmpeg():
+    if not ffmpeg_available():
         return _static_clip(frame, target)
     vf = ("scale=8000:-1,zoompan=z='min(zoom+0.0008,1.12)':"
           f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={int(duration * 25)}:s=1280x960:fps=25,"
           "format=yuv420p")
-    cmd = ["ffmpeg", "-y", "-loop", "1", "-i", str(frame), "-t", str(duration),
+    cmd = [ffmpeg_exe(), "-y", "-loop", "1", "-i", str(frame), "-t", str(duration),
            "-vf", vf, "-c:v", "libx264", "-preset", "fast", str(target)]
     try:
         subprocess.run(cmd, check=True, capture_output=True, timeout=180)
@@ -71,9 +73,9 @@ def _kenburns_clip(frame: Path, target: Path, duration: float = 6.0) -> Optional
 
 def _static_clip(frame: Path, target: Path) -> Optional[Path]:
     """最后兜底：单帧视频（有声轨即可播出）。"""
-    if not _has_ffmpeg():
+    if not ffmpeg_available():
         return None
-    cmd = ["ffmpeg", "-y", "-loop", "1", "-i", str(frame), "-t", "4",
+    cmd = [ffmpeg_exe(), "-y", "-loop", "1", "-i", str(frame), "-t", "4",
            "-vf", "scale=1280:960:force_original_aspect_ratio=pad,format=yuv420p",
            "-c:v", "libx264", "-preset", "fast", str(target)]
     try:
@@ -81,7 +83,3 @@ def _static_clip(frame: Path, target: Path) -> Optional[Path]:
         return target
     except Exception:
         return None
-
-
-def _has_ffmpeg() -> bool:
-    return subprocess.run(["ffmpeg", "-version"], capture_output=True).returncode == 0

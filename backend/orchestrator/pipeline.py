@@ -19,7 +19,7 @@ class ColdPipeline:
         from backend.agents.understanding import ocr_agent, vlm_agent, character_card, storybook
         from backend.agents.generation import storyboard, imagegen, videogen, voice, compose
         from backend.agents.safety.guard import ContentGuard
-        from backend.index.video_index import VideoIndex
+        from backend.index.video_index import get_index
         self.ocr = ocr_agent
         self.vlm = vlm_agent
         self.card = character_card
@@ -30,7 +30,7 @@ class ColdPipeline:
         self.voice = voice
         self.compose = compose
         self.guard = ContentGuard()
-        self.index = VideoIndex()
+        self.index = get_index()   # 全局单例：冷链路写入即对热链路问答可见
 
     # ---------- 主入口 ----------
     def run(self, book_id: str, page_images: List[Path], out_dir: Optional[Path] = None) -> dict:
@@ -63,6 +63,16 @@ class ColdPipeline:
         cost = round(time.time() - t0, 1)
         self.bus.emit("pipeline", "ok", book_id=book_id, cost_s=cost,
                       segments=len(segments), ready=True)
+
+        # 冷链路成功：注册进书架，前端立即可见
+        from datetime import datetime
+        Store(config.DATA_DIR).upsert_book({
+            "book_id": book_id,
+            "name": getattr(bible, "title", None) or f"绘本 {book_id[-6:]}",
+            "pages": len(pages),
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "out_dir": str(out_dir),
+        })
         return {"book_id": book_id, "pages": len(pages), "segments": len(segments),
                 "cost_s": cost, "out_dir": str(out_dir), "trace_id": self.bus.run_id}
 

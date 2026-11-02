@@ -26,6 +26,33 @@ class VideoIndex:
         self.segments[book_id] = segments
         self._bm25[book_id] = self._build_bm25(segments)
         self._embeddings[book_id] = self._build_embeddings(segments)
+        self._persist(book_id, segments)
+
+    def _persist(self, book_id: str, segments: List[VideoSegment]):
+        """段级索引落盘：服务重启后问答链路免重建（热链路低延迟的一部分）。"""
+        try:
+            path = config.OUTPUT_DIR / book_id / "structured" / "segments.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                json.dumps([s.model_dump() for s in segments], ensure_ascii=False, indent=1),
+                encoding="utf-8")
+        except Exception:
+            pass
+
+    def _load_from_disk(self, book_id: str) -> bool:
+        """首次访问某本书时从磁盘恢复索引；找不到返回 False。"""
+        try:
+            path = config.OUTPUT_DIR / book_id / "structured" / "segments.json"
+            if not path.exists():
+                return False
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            segments = [VideoSegment(**r) for r in raw]
+            self.segments[book_id] = segments
+            self._bm25[book_id] = self._build_bm25(segments)
+            self._embeddings[book_id] = []
+            return True
+        except Exception:
+            return False
 
     def segments_from_composition(self, book_id, final, shots) -> List[VideoSegment]:
         """从合成产物切段建索引：按页切，每页 5-8s 一个段。"""
@@ -50,6 +77,10 @@ class VideoIndex:
     def search(self, book_id: str, query: str, top_k: Optional[int] = None):
         """RRF 融合向量与 BM25 两路，返回 [(segment, 归一化置信度)]。"""
         top_k = top_k or config.retrieval_top_k
+        if book_id not in self.segments:
+            # 服务重启后的首次访问：从磁盘恢复该书的段级索引
+            if not self._load_from_disk(book_id):
+                return []
         bm25_ranks = self._bm25_search(book_id, query, top_k * 3)
         vec_ranks = self._vector_search(book_id, query, top_k * 3)
 

@@ -33,8 +33,15 @@ def _get_analyzer():
     return _analyzer
 
 
+def _vl_ready() -> bool:
+    """VL 服务是否已配置（未配置走文本模型降级，不让理解阶段挂掉）。"""
+    return bool(config.image_analysis_url) and "xxxx" not in config.image_analysis_url
+
+
 def describe_page(image_path: Path, ocr_result: Dict) -> Dict:
     """输入页图 + OCR 结果，输出 PageData 的 VLM 字段。"""
+    if not _vl_ready():
+        return _by_text_llm(ocr_result)
     analyzer = _get_analyzer()
     prompt = (
         "你是儿童绘本理解助手。请结合 OCR 文字理解这页插画，输出结构化 JSON。\n"
@@ -53,6 +60,32 @@ def describe_page(image_path: Path, ocr_result: Dict) -> Dict:
         data = {"vlm_description": str(raw)[:200], "characters": [], "scene": "",
                 "image_regions": [], "narrative_event": "", "emotion": "", "age_fit": "3-6"}
     return data
+
+
+def _by_text_llm(ocr_result: Dict) -> Dict:
+    """降级路径：VL 服务不可用时，由文本 LLM 基于 OCR 文字完成页面理解。
+    画面 bbox/regions 无法产出（置空），叙事字段仍可用于故事圣经与分镜。"""
+    global _llm
+    if _llm is None:
+        _llm = LLMClient(system_prompt="你是儿童绘本理解助手，只输出 JSON。")
+    try:
+        raw = _llm.call(
+            f"根据这页绘本的 OCR 文字理解页面，只输出 JSON，结构如下：\n{SCHEMA_HINT}\n"
+            f"没有画面信息，image_regions 置空数组，vlm_description 基于文字合理概括。\n\n"
+            f"OCR 文字：\n{ocr_result.get('ocr_text', '')}",
+            max_new_token=400,
+        )
+        data = _safe_json(raw)
+        if data is None:
+            raise ValueError("文本模型未返回 JSON")
+        data.setdefault("image_regions", [])
+        return data
+    except Exception as e:
+        # 最保守降级：OCR 文字直接当事件，字段留空，不阻塞冷链路
+        text = (ocr_result.get("ocr_text") or "").strip()[:200]
+        return {"vlm_description": text or "（本页无文字）",
+                "characters": [], "scene": "", "image_regions": [],
+                "narrative_event": text[:60], "emotion": "", "age_fit": "3-6"}
 
 
 def analyze_image_text(image_path: Path) -> str:

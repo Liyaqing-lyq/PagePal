@@ -2,13 +2,15 @@
 ffmpeg 拼接，失败降级为"逐页图片+音频的幻灯片成片"。"""
 
 import subprocess
+
+from backend.services.media import ffmpeg_exe, ffmpeg_available
 from pathlib import Path
 from typing import List, Optional, Tuple
 
 
 def merge(shots: List[Tuple], out_dir: Path) -> Optional[Path]:
     """shots: [(page, shot, clip_path, audio_path), ...]"""
-    if not _has_ffmpeg():
+    if not ffmpeg_available():
         return None
     final = out_dir / "final.mp4"
     page_files = []
@@ -29,7 +31,7 @@ def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, page_no: in
         return None
     target = out_dir / "merged" / f"p{page_no:03d}.mp4"
     target.parent.mkdir(parents=True, exist_ok=True)
-    cmd = ["ffmpeg", "-y", "-i", str(clip)]
+    cmd = [ffmpeg_exe(), "-y", "-i", str(clip)]
     if audio and Path(audio).exists():
         cmd += ["-i", str(audio), "-c:v", "copy", "-c:a", "aac", "-shortest"]
     cmd += [str(target)]
@@ -44,13 +46,9 @@ def _concat(files: List, target: Path) -> Optional[Path]:
     lst = target.with_suffix(".txt")
     lst.write_text("\n".join(f"file '{Path(f).as_posix()}'" for f in files), encoding="utf-8")
     try:
-        subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0",
+        subprocess.run([ffmpeg_exe(), "-y", "-f", "concat", "-safe", "0",
                         "-i", str(lst), "-c", "copy", str(target)],
                        check=True, capture_output=True, timeout=600)
         return target
     except Exception:
         return None
-
-
-def _has_ffmpeg() -> bool:
-    return subprocess.run(["ffmpeg", "-version"], capture_output=True).returncode == 0

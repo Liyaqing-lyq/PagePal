@@ -61,16 +61,22 @@ def generate(page: PageData, shot: Dict, cards: List[CharacterCard],
             "style_prompt": overall_style,
             "role_hint": style_hint,
         }
-        result = gen.call(params)
-        if not result.get("success"):
-            continue
+        try:
+            result = gen.call(params)
+            if not result.get("success"):
+                continue
+        except Exception:
+            continue  # 服务未配置/调用失败：直接走降级，不让生成阶段挂掉
         frame = Path(result["image_paths"][0])
         frame = _rename(frame, page_dir / f"p{page.page_no:03d}_a{attempt}.png")
         # 一致性自检（VL 对比角色卡）
         score = 1.0
         if on_page:
-            from backend.agents.understanding.vlm_agent import check_style_consistency
-            score = check_style_consistency(frame, on_page[0])
+            try:
+                from backend.agents.understanding.vlm_agent import check_style_consistency
+                score = check_style_consistency(frame, on_page[0])
+            except Exception:
+                score = 1.0  # 自检不可用时不阻塞主链路
         if score >= 0.75:
             return frame
         if score > best_score:

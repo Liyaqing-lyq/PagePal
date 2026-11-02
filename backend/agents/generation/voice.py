@@ -49,6 +49,42 @@ def _split_sfx(text: str):
     return parts or [(text.strip() or "…", False)]
 
 
+EDGE_VOICE_MAP = {
+    "narrator": "zh-CN-XiaoxiaoNeural",
+    "child": "zh-CN-XiaoyiNeural",
+    "default": "zh-CN-XiaoxiaoNeural",
+}
+
+
+def _edge_tts(text: str, out: Path, voice: str = "zh-CN-XiaoxiaoNeural") -> bool:
+    """edge-tts 兜底：云端 TTS 未配置/调用失败时，用微软公共语音合成，
+    保证演示现场永远有真实人声，而不是静音。edge-tts 输出 mp3，用 ffmpeg 转 wav。"""
+    try:
+        import asyncio
+        import subprocess
+        import edge_tts
+        from backend.services.media import ffmpeg_available, ffmpeg_exe
+        if not ffmpeg_available():
+            return False
+        tmp = out.with_suffix(".mp3")
+        asyncio.run(edge_tts.Communicate(text, voice).save(str(tmp)))
+        if not tmp.exists() or tmp.stat().st_size == 0:
+            return False
+        subprocess.run([ffmpeg_exe(), "-y", "-i", str(tmp),
+                        "-ar", "16000", "-ac", "1", str(out)],
+                       check=True, capture_output=True, timeout=60)
+        tmp.unlink(missing_ok=True)
+        return out.exists() and out.stat().st_size > 0
+    except Exception:
+        return False
+
+
+def _tts_ready() -> bool:
+    """云端 TTS 是否已配置（空值/占位符都视为未配置，直接走 edge-tts 兜底）。"""
+    url = config.tts_api_url or ""
+    return url.startswith(("http://", "https://")) and "xxxx" not in url
+
+
 def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> Path:
     """生成一页的完整音轨 wav，返回路径。片段文件按顺序落到 audio/ 目录。"""
     audio_dir = out_dir / "audio"
@@ -65,10 +101,16 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
         role = line.get("role", "narrator")
         if role not in voice_map:
             voice_map[role] = DEFAULT_VOICE_MAP["narrator"]
-        prompt = EMOTION_PROMPT.get(line.get("emotion", ""), "")
-        gen = TTSGenerator(config.tts_api_url, prompt, [])
         out = audio_dir / f"line_{len(clips):02d}.wav"
-        if gen.infer_text(line.get("text", ""), output_file=str(out)):
+        spoken = False
+        if _tts_ready():
+            prompt = EMOTION_PROMPT.get(line.get("emotion", ""), "")
+            gen = TTSGenerator(config.tts_api_url, prompt, [])
+            spoken = gen.infer_text(line.get("text", ""), output_file=str(out))
+        if not spoken:
+            spoken = _edge_tts(line.get("text", ""), out,
+                              EDGE_VOICE_MAP.get(role, EDGE_VOICE_MAP["default"]))
+        if spoken:
             clips.append(out)
 
     merged = _concat_wavs(clips, audio_dir / f"p{shot.get('page_no', 0):03d}.wav")
@@ -84,8 +126,11 @@ def _render_narration(text: str, is_sfx: bool, idx: int, audio_dir: Path) -> Pat
             return Path(path) if path else _silence(out)
         except Exception:
             return _silence(out)
-    gen = TTSGenerator(config.tts_api_url, "", [])
-    if gen.infer_text(text, output_file=str(out)):
+    if _tts_ready():
+        gen = TTSGenerator(config.tts_api_url, "", [])
+        if gen.infer_text(text, output_file=str(out)):
+            return out
+    if _edge_tts(text, out):
         return out
     return _silence(out)
 

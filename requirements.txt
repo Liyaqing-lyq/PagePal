@@ -16,3 +16,10 @@ tqdm
 # paddlepaddle
 # 可选：OSS 上传（图生视频模块）
 # oss2
+
+# 本地 OCR（RapidOCR，onnxruntime 推理，无需深度学习框架）
+rapidocr_onnxruntime
+# ffmpeg 静态二进制（视频合成与 Ken Burns 动效，imageio-ffmpeg 提供，免单独安装）
+imageio-ffmpeg
+# TTS 降级方案（云端 TTS 未配置时使用微软公共语音合成）
+edge-tts

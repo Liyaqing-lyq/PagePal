@@ -102,3 +102,23 @@ def load(book_id: str) -> Optional[StoryBible]:
 
 # 模块级单例，pipeline / 交互侧共用
 _instance = StoryBibleAgent()
+
+
+# ---------- 模块级单例包装：流水线按模块函数调用 ----------
+
+_agent = None
+
+
+def _get_agent() -> "StoryBibleAgent":
+    global _agent
+    if _agent is None:
+        _agent = StoryBibleAgent()
+    return _agent
+
+
+def build_and_save(pages):
+    return _get_agent().build_and_save(pages)
+
+
+def tick(bible, page, shot):
+    _get_agent().tick(bible, page, shot)

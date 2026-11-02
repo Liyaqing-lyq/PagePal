@@ -7,6 +7,18 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 TARGET_DIR = Path(os.environ.get("TARGET_DIR", PROJECT_ROOT))
 
+# 加载项目根目录 .env（存在则注入环境变量；优先级：系统环境变量 > .env）
+_env_file = PROJECT_ROOT / ".env"
+if _env_file.exists():
+    with open(_env_file, encoding="utf-8") as _f:
+        for _line in _f:
+            _line = _line.strip()
+            if not _line or _line.startswith("#") or "=" not in _line:
+                continue
+            _k, _, _v = _line.partition("=")
+            _k, _v = _k.strip(), _v.strip().strip("'\"")
+            os.environ.setdefault(_k, _v)
+
 DATA_DIR = TARGET_DIR / "data"
 OUTPUT_DIR = TARGET_DIR / "output"
 TRACE_DIR = OUTPUT_DIR / "traces"

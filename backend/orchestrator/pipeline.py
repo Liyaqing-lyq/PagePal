@@ -66,9 +66,10 @@ class ColdPipeline:
 
         # 冷链路成功：注册进书架，前端立即可见
         from datetime import datetime
+        raw_title = getattr(bible, "title", None) or f"绘本 {book_id[-6:]}"
         Store(config.DATA_DIR).upsert_book({
             "book_id": book_id,
-            "name": getattr(bible, "title", None) or f"绘本 {book_id[-6:]}",
+            "name": str(raw_title).split("\n")[0].strip()[:20] or f"绘本 {book_id[-6:]}",
             "pages": len(pages),
             "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "out_dir": str(out_dir),

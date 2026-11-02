@@ -289,6 +289,20 @@ def qa_history(session_id: str = "default"):
     return [r.model_dump() for r in store.load_history(session_id)]
 
 
+@app.post("/api/touch/regions")
+def touch_regions(body: dict):
+    """本页"可以点什么"：返回带名字的候选区域，用于阅读页热区提示。
+    结果走 touch 模块的缓存，翻页来回切不会重复调模型。"""
+    from backend.agents.interaction.touch import _detect_regions
+    try:
+        regions = _detect_regions(body.get("image_path", "")) or []
+    except Exception:
+        regions = []
+    return {"regions": [{"bbox": r.get("bbox"), "name": r.get("name", ""),
+                         "confidence": r.get("confidence", 0.0)}
+                        for r in regions if r.get("name")]}
+
+
 @app.post("/api/touch/identify")
 def touch_identify(body: dict):
     from backend.agents.interaction.touch import identify

@@ -210,6 +210,7 @@
 
     <div class="card">
       <h2>点一点画面 <span class="tip">点视频画面里的东西</span></h2>
+      <div class="hint-row" id="touch-hints"></div>
       <div id="touch-result">在左边画面上点一下，看看那是什么。</div>
     </div>
   </aside>
@@ -275,6 +276,7 @@ function goPage(i) {
   $("badge").textContent = `第 ${p.page_no} 页`;
   $("caption-text").textContent = p.text || p.ocr_text || p.scene || "（本页无旁白）";
   $("caption-scene").textContent = p.scene && p.scene !== p.text ? p.scene : "";
+  loadTouchHints(p);
 
   const player = $("player");
   const src = p.clip || book.final_video;
@@ -558,4 +560,56 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
 <style>
   #qa-mic { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
   #qa-mic.on { background: #ffe8e8; border-color: #ff9b9b; color: #d33; }
+</style>
+<script>
+/* 本页"可以点什么"：翻页时拉一次候选区域，做成可点的提示胶囊。
+   点胶囊等于点在那个物体上，小朋友不用瞎点也能玩。 */
+async function loadTouchHints(p) {
+  const box = document.getElementById("touch-hints");
+  if (!box) return;
+  box.innerHTML = "";
+  if (!p || !p.image_path) return;
+  try {
+    const r = await fetch("/api/touch/regions", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image_path: p.image_path })
+    });
+    const d = await r.json();
+    const names = [...new Set((d.regions || []).map(x => x.name).filter(Boolean))].slice(0, 6);
+    if (!names.length) { box.innerHTML = '<span class="tip">这一页点哪儿都行～</span>'; return; }
+    box.innerHTML = '<span class="tip">这页能认出：</span>' +
+      names.map(n => `<button class="hint" data-n="${escapeAttr(n)}">${escapeHtml(n)}</button>`).join("");
+    box.querySelectorAll(".hint").forEach(btn => {
+      btn.onclick = () => {
+        const reg = (d.regions || []).find(x => x.name === btn.dataset.n);
+        const [x, y, w, h] = reg ? reg.bbox : [0.5, 0.5, 0.2, 0.2];
+        identifyAt(x + w / 2, y + h / 2);
+      };
+    });
+  } catch (e) { /* 提示失败不影响点画面 */ }
+}
+
+/* 从提示胶囊触发识别：复用画面点击那套逻辑 */
+async function identifyAt(x, y) {
+  const p = book.pages[pageIdx];
+  $("touch-result").textContent = "看看这是什么…";
+  try {
+    const r = await fetch("/api/touch/identify", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ book_id: book.book_id, page_no: p.page_no,
+                             image_path: p.image_path, x, y })
+    });
+    const d = await r.json();
+    $("touch-result").innerHTML =
+      `<b>${escapeHtml(d.name || "这个")}</b><div class="tip">${escapeHtml(d.explanation || "")}</div>`;
+  } catch (e) {
+    $("touch-result").textContent = "没认出来，换个地方点点看～";
+  }
+}
+</script>
+<style>
+  .hint-row { margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .hint { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line);
+          background: #fff; font-size: 13px; cursor: pointer; }
+  .hint:hover { background: #fff4d6; border-color: #f0c36d; }
 </style>

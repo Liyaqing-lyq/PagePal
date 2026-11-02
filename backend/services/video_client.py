@@ -1185,3 +1185,113 @@ class VideoGenerator:
         else:
             print(f"❌ 视频下载失败")
             return None
+
+
+class SiliconFlowVideoGenerator:
+    """硅基流动图生视频适配（Wan2.2-I2V 系列等）。
+
+    协议：POST {base}/v1/video/submit 提交任务 -> {requestId}；
+    轮询 GET {base}/v1/video/status?requestId=xxx 直到 Succeed，videos[].url 下载。
+    输出与 VideoGenerator.generate 相同签名，失败返回 None（上层降级 Ken Burns）。
+    """
+
+    def __init__(self, base_url, api_key, model="Wan-AI/Wan2.2-I2V-A14B",
+                 poll_interval=8, max_wait_s=480, verbose=True):
+        self.base = base_url.rstrip("/")
+        self.headers = {"Authorization": f"Bearer {api_key}",
+                        "Content-Type": "application/json"}
+        self.model = model
+        self.poll_interval = poll_interval
+        self.max_wait_s = max_wait_s
+        self.verbose = verbose
+
+    def _log(self, msg):
+        if self.verbose:
+            print(f"[i2v] {msg}")
+
+    def submit(self, prompt, image_b64=None, image_ref=None):
+        """提交任务；image_ref 优先（data URI 或 http url），否则用 image_b64 包装。"""
+        url = f"{self.base}/v1/video/submit"
+        if image_ref is None and image_b64:
+            image_ref = f"data:image/png;base64,{image_b64}"
+        payload = {"model": self.model, "prompt": prompt, "image_url": image_ref}
+        try:
+            resp = requests.post(url, headers=self.headers, json=payload,
+                                 timeout=(30, 120))
+            if resp.status_code != 200:
+                self._log(f"提交失败 HTTP {resp.status_code}: {resp.text[:200]}")
+                return None
+            rid = resp.json().get("requestId")
+            self._log(f"任务已提交 requestId={rid} model={self.model}")
+            return rid
+        except Exception as e:
+            self._log(f"提交异常: {e}")
+            return None
+
+    def poll(self, request_id):
+        url = f"{self.base}/v1/video/status"
+        waited = 0
+        while waited < self.max_wait_s:
+            try:
+                resp = requests.get(url, headers=self.headers,
+                                    params={"requestId": request_id}, timeout=30)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    status = data.get("status", "")
+                    if status == "Succeed":
+                        videos = data.get("videos") or []
+                        return videos[0].get("url") if videos else None
+                    if status == "Failed":
+                        self._log(f"任务失败: {data.get('reasons')}")
+                        return None
+                    self._log(f"{status}，已等待 {waited}s")
+            except Exception as e:
+                self._log(f"查询异常: {e}")
+            time.sleep(self.poll_interval)
+            waited += self.poll_interval
+        self._log(f"超时（>{self.max_wait_s}s）")
+        return None
+
+    def _download(self, video_url, output_path):
+        try:
+            with requests.get(video_url, stream=True, timeout=(30, 300)) as r:
+                r.raise_for_status()
+                with open(output_path, "wb") as f:
+                    for chunk in r.iter_content(8192):
+                        if chunk:
+                            f.write(chunk)
+            return True
+        except Exception as e:
+            self._log(f"下载失败: {e}")
+            return False
+
+    def generate(self, prompt, image_base64=None, image_url=None,
+                 output_path="output.mp4", duration=5, resolution="720p",
+                 aspect_ratio="16:9", extra_body=None):
+        if not image_base64 and not image_url:
+            return None
+        # 压缩过大的底图（>4MB 时降到 JPEG），避免提交超时
+        if image_base64 and len(image_base64) > 4 * 1024 * 1024:
+            image_base64 = VideoGenerator(verbose=self.verbose).compress_image_base64(
+                image_base64, max_size_mb=4)
+        image_ref = image_url or f"data:image/png;base64,{image_base64}"
+        rid = self.submit(prompt, image_ref=image_ref)
+        if not rid:
+            return None
+        video_url = self.poll(rid)
+        if not video_url:
+            return None
+        os.makedirs(os.path.dirname(os.path.abspath(output_path)) or ".", exist_ok=True)
+        if self._download(video_url, output_path):
+            self._log(f"视频已保存: {output_path}")
+            return output_path
+        return None
+
+
+def create_video_generator(base_url, api_key, model):
+    """按端点自动选择协议：硅基流动专用协议 / 比赛网关协议。"""
+    if not base_url:
+        return None
+    if "siliconflow" in base_url.lower():
+        return SiliconFlowVideoGenerator(base_url, api_key, model)
+    return VideoGenerator(base_url, api_key, model)

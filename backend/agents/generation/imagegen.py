@@ -10,7 +10,7 @@ from typing import Dict, List, Optional
 
 from backend import config
 from backend.schemas import CharacterCard, PageData
-from backend.services.image_client import OpenAIImageGenerator
+from backend.services.image_client import create_image_generator
 
 _generator = None
 
@@ -18,9 +18,9 @@ _generator = None
 def _get_generator():
     global _generator
     if _generator is None:
-        _generator = OpenAIImageGenerator(config.text2image_url,
-                                          config.text2image_api_key,
-                                          config.text2image_model)
+        _generator = create_image_generator(config.text2image_url,
+                                            config.text2image_api_key,
+                                            config.text2image_model)
     return _generator
 
 

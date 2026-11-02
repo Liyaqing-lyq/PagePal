@@ -158,3 +158,88 @@ class OpenAIImageGenerator:
         except Exception as e:
             print(f"图片生成错误: {str(e)}")
             raise
+
+
+class SiliconFlowImageGenerator:
+    """硅基流动文生图/图生图适配（Kolors / Qwen-Image 等）。
+
+    协议：POST {base}/v1/images/generations，返回 images[].url（1 小时有效，需立刻下载）。
+    支持传入底图做图生图（保持与原绘本画风一致），输出与 OpenAIImageGenerator 相同结构。
+    """
+
+    def __init__(self, base_url, api_key, model="Kwai-Kolors/Kolors"):
+        self.url = base_url.rstrip("/")
+        if "/images/generations" not in self.url:
+            self.url += "/v1/images/generations"
+        self.headers = {"Authorization": f"Bearer {api_key}",
+                        "Content-Type": "application/json"}
+        self.model = model
+
+    def call(self, params):
+        story_text = params.get("story_text", "")
+        story_title = params.get("story_title", "儿童绘本")
+        main_role = params.get("main_role", "")
+        scene = params.get("scene", "")
+        prev_image_b64 = params.get("prev_image_base64")
+        session_dir = params.get("session_dir")
+        style_prompt = params.get("style_prompt", "温馨可爱的吉卜力画风")
+        role_hint = params.get("role_hint", "")
+
+        prompt = (f"儿童绘本插画，{style_prompt}，色彩明亮柔和，充满童趣。"
+                  f"场景：{scene or story_title}。{f'角色外观：{role_hint}。' if role_hint else ''}"
+                  f"情节：{story_text}")
+
+        payload = {"model": self.model, "prompt": prompt,
+                   "image_size": "1024x1024", "batch_size": 1,
+                   "num_inference_steps": 25, "guidance_scale": 7.5}
+        if prev_image_b64:
+            # 图生图：以原图/角色卡参考图为底，约束画风与角色一致性
+            payload["image"] = f"data:image/png;base64,{prev_image_b64}"
+            payload["strength"] = 0.65
+
+        try:
+            resp = requests.post(self.url, headers=self.headers,
+                                 json=payload, timeout=120)
+            if resp.status_code != 200:
+                print(f"图片生成失败 HTTP {resp.status_code}: {resp.text[:200]}")
+                return {"success": False, "image_paths": [], "message": None}
+            data = resp.json()
+            out_dir = None
+            if session_dir:
+                out_dir = os.path.join(session_dir, "images")
+                os.makedirs(out_dir, exist_ok=True)
+            paths = []
+            for idx, img in enumerate(data.get("images", [])):
+                url = img.get("url")
+                if not url:
+                    continue
+                filename = f"image_{params.get('paragraph_index', 0)}_{idx}.png"
+                output_path = (os.path.join(out_dir, filename) if out_dir
+                               else f"output_image_{int(time.time())}_{idx}.png")
+                if self._download(url, output_path):
+                    paths.append(output_path)
+            return {"success": bool(paths), "image_paths": paths, "message": data}
+        except Exception as e:
+            print(f"图片生成错误: {e}")
+            raise
+
+    @staticmethod
+    def _download(url, output_path):
+        try:
+            r = requests.get(url, timeout=60)
+            r.raise_for_status()
+            with open(output_path, "wb") as f:
+                f.write(r.content)
+            return True
+        except Exception as e:
+            print(f"图片下载失败: {e}")
+            return False
+
+
+def create_image_generator(base_url, api_key, model):
+    """按端点自动选择协议：硅基流动专用协议 / 参考 OpenAI chat 协议。"""
+    if not base_url:
+        return None
+    if "siliconflow" in base_url.lower():
+        return SiliconFlowImageGenerator(base_url, api_key, model)
+    return OpenAIImageGenerator(base_url, api_key, model)

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Dict, Optional
 
 from backend import config
-from backend.services.video_client import VideoGenerator
+from backend.services.video_client import create_video_generator
 
 _video_gen = None
 
@@ -18,9 +18,9 @@ _video_gen = None
 def _get_generator():
     global _video_gen
     if _video_gen is None:
-        _video_gen = VideoGenerator(config.image2video_url,
-                                    config.image2video_api_key,
-                                    config.image2video_model)
+        _video_gen = create_video_generator(config.image2video_url,
+                                            config.image2video_api_key,
+                                            config.image2video_model)
     return _video_gen
 
 

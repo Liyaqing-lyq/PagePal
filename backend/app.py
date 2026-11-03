@@ -3,7 +3,9 @@
 
 import asyncio
 import json
+import re
 import shutil
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -236,6 +238,32 @@ def book_artifacts(book_id: str):
 
 # ---------------- 热链路 ----------------
 
+def _page_image(book_id: str, page_no: int) -> Optional[str]:
+    """取某一页的页面图（相对 output 的路径），用于对话历史里的"证据画面"。"""
+    if not book_id or not page_no:
+        return None
+    page_dir = config.OUTPUT_DIR / book_id / "pages"
+    if page_dir.exists():
+        files = sorted(p for p in page_dir.iterdir()
+                       if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"))
+        if 0 < page_no <= len(files):
+            return files[page_no - 1].relative_to(config.OUTPUT_DIR).as_posix()
+    # 冷链路把原图放在 samples/ 时，收进 output 再暴露，保证历史可回看
+    struct = config.OUTPUT_DIR / book_id / "structured" / f"page_{page_no:03d}.json"
+    if struct.exists():
+        try:
+            src = Path(json.loads(struct.read_text(encoding="utf-8")).get("image_path", ""))
+            if src.exists():
+                page_dir.mkdir(parents=True, exist_ok=True)
+                dst = page_dir / f"page_{page_no:03d}{src.suffix.lower()}"
+                if not dst.exists():
+                    shutil.copyfile(src, dst)
+                return dst.relative_to(config.OUTPUT_DIR).as_posix()
+        except Exception:
+            pass
+    return None
+
+
 @app.post("/api/qa/stream")
 async def qa_stream(body: dict):
     """语音问答（SSE）：文本/转写文本进，流式出文本与出处、语音路径。"""
@@ -260,14 +288,21 @@ async def qa_stream(body: dict):
                 {'segment_id': s.segment_id, 'page_no': s.page_no,
                  't_start': s.t_start, 't_end': s.t_end} for s in evidences]},
                 ensure_ascii=False)}\n\n"
+        # 历史里配"证据画面"：优先用答案自己引用的第一页
+        cited = re.search(r"第\s*(\d+)\s*页", text or "")
+        ev_page = int(cited.group(1)) if cited else (
+            evidences[0].page_no if evidences else None)
+        ev_img = _page_image(book_id, ev_page) if ev_page else None
         store.append_history(session_id, QARecord(
             session_id=session_id, role="assistant", text=text,
+            image_path=ev_img,
             evidences=[s.segment_id for s in evidences]))
         yield f"data: {json.dumps({'stage': 'done', 'cost_ms': int((time.time() - t0) * 1000)}, ensure_ascii=False)}\n\n"
 
     store.append_history(body.get("session_id", "default"),
                          QARecord(session_id=body.get("session_id", "default"),
-                                  role="user", text=question))
+                                  role="user", text=question,
+                                  audio_path=body.get("audio_path") or None))
     return StreamingResponse(gen(), media_type="text/event-stream")
 
 
@@ -286,7 +321,100 @@ def _sentences(text: str):
 
 @app.get("/api/qa/history")
 def qa_history(session_id: str = "default"):
-    return [r.model_dump() for r in store.load_history(session_id)]
+    """多模态对话历史：文本 + 提问语音 + 证据画面，附可直接播放/查看的 URL。"""
+    out = []
+    for r in store.load_history(session_id):
+        item = r.model_dump()
+        item["audio_url"] = f"/api/audio/{quote(r.audio_path)}" if r.audio_path else ""
+        item["image_url"] = f"/api/image/{quote(r.image_path)}" if r.image_path else ""
+        out.append(item)
+    return out
+
+
+# ---------------- 统一评测接口（对接赛题评测流程） ----------------
+
+@app.post("/api/eval/query")
+async def eval_query(body: dict):
+    """评测适配器：语音或文本提问进，统一格式出。
+
+    输入（二选一，都给时以 audio 为准）：
+      book_id      书 id
+      question     文本问题；或
+      audio_base64 语音问题（wav/mp3 bytes 的 base64，对应赛题 Query 测试音频）
+      with_audio   true 时合成回答语音（默认 false，评测延迟更纯净）
+    输出（统一格式）：
+      question / answer / evidences[{page_no,t_start,t_end,segment_id}]
+      defense（是否走了"书里没讲"降级）/ audio_url / latency_ms
+    """
+    import base64
+    book_id = body.get("book_id", "")
+    session_id = body.get("session_id", "eval")
+    question = (body.get("question") or "").strip()
+    asr_ms = 0
+
+    audio_b64 = body.get("audio_base64") or ""
+    if audio_b64 and not question:
+        t0 = time.time()
+        from backend.services.asr_client import create_asr
+        gen = create_asr(config.asr_url, config.asr_api_key, config.asr_model)
+        tmp = config.OUTPUT_DIR / "asr_tmp" / f"eval_{uuid.uuid4().hex[:8]}.audio"
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_bytes(base64.b64decode(audio_b64))
+        question = (gen.transcribe(str(tmp)) if gen else "") or ""
+        asr_ms = int((time.time() - t0) * 1000)
+        try:
+            tmp.unlink()
+        except Exception:
+            pass
+    if not question:
+        raise HTTPException(400, "question or audio_base64 required")
+
+    t1 = time.time()
+    from backend.agents.interaction import qa as qa_mod
+    text, evidences = qa_mod.answer(book_id, question)
+    qa_ms = int((time.time() - t1) * 1000)
+
+    audio_url = ""
+    if body.get("with_audio"):
+        from backend.agents.generation.voice import _edge_tts
+        from backend.services.voice_client import create_tts_generator, voice_for_role
+        out = config.OUTPUT_DIR / book_id / "history" / session_id / \
+            f"a_{int(time.time() * 1000)}.wav"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        ok = False
+        if _endpoint_ready(config.tts_api_url):
+            try:
+                gen = create_tts_generator(config.tts_api_url, config.tts_api_key,
+                                           config.tts_model)
+                ok = bool(gen.with_voice(voice_for_role("narrator"))
+                          .infer_text(text, output_file=str(out)))
+            except Exception:
+                ok = False
+        if not ok:
+            from backend.agents.generation.voice import _edge_tts as _et
+            ok = bool(_et(text, out))
+        audio_url = f"/api/audio/{quote(out.relative_to(config.OUTPUT_DIR).as_posix())}" \
+            if ok else ""
+
+    store.append_history(session_id, QARecord(
+        session_id=session_id, role="user", text=question))
+    store.append_history(session_id, QARecord(
+        session_id=session_id, role="assistant", text=text,
+        image_path=_page_image(book_id, evidences[0].page_no) if evidences else None,
+        evidences=[s.segment_id for s in evidences]))
+
+    defense = any(h in text for h in ("没有讲", "没有提到", "书里没有", "没找到",
+                                      "没提到", "没说"))
+    return {
+        "question": question,
+        "answer": text,
+        "evidences": [{"page_no": s.page_no, "t_start": s.t_start,
+                       "t_end": s.t_end, "segment_id": s.segment_id}
+                      for s in evidences],
+        "defense": defense,
+        "audio_url": audio_url,
+        "latency": {"asr_ms": asr_ms, "qa_ms": qa_ms, "total_ms": asr_ms + qa_ms},
+    }
 
 
 @app.post("/api/touch/regions")
@@ -304,10 +432,12 @@ def touch_regions(body: dict):
 
 
 @app.post("/api/asr")
-async def asr(request: Request):
+async def asr(request: Request, book_id: str = "", session_id: str = "reader"):
     """语音识别：接收浏览器录的一小段音频，返回文字。
 
     优先级：云端 ASR（SenseVoice）→ 失败返回空串，前端仍可用浏览器识别兜底。
+    传了 book_id 时把这段语音**留档**到 output/<book>/history/<session>/，
+    多模态对话历史才回听得到（checklist 要求含语音与图片）。
     """
     from backend.services.asr_client import create_asr
     gen = create_asr(config.asr_url, config.asr_api_key, config.asr_model)
@@ -321,11 +451,28 @@ async def asr(request: Request):
     raw = tmp_dir / f"{uuid.uuid4().hex[:10]}.audio"
     raw.write_bytes(body)
     text = gen.transcribe(str(raw))
+
+    rel_audio = ""
+    if book_id:
+        try:
+            from backend.services.media import ffmpeg_exe, ffmpeg_available
+            dst_dir = config.OUTPUT_DIR / book_id / "history" / (session_id or "reader")
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            dst = dst_dir / f"q_{int(time.time() * 1000)}.wav"
+            if ffmpeg_available():
+                subprocess.run([ffmpeg_exe(), "-y", "-i", str(raw), "-ar", "16000",
+                                "-ac", "1", str(dst)], check=True,
+                               capture_output=True, timeout=60)
+            else:
+                shutil.copyfile(raw, dst)
+            rel_audio = dst.relative_to(config.OUTPUT_DIR).as_posix()
+        except Exception as e:
+            print(f"[asr] 语音留档失败: {e}")
     try:
         raw.unlink()
     except Exception:
         pass
-    return {"text": text or "", "source": "cloud"}
+    return {"text": text or "", "source": "cloud", "audio_path": rel_audio}
 
 
 @app.post("/api/touch/identify")

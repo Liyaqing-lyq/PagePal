@@ -16,7 +16,8 @@ from backend.schemas import TouchResult, Region
 
 def identify(book_id: str, page_no: int, image_path: str,
              x: float, y: float, time_s: Optional[float] = None) -> TouchResult:
-    regions = _detect_regions(image_path)
+    context = _page_context(book_id, page_no)
+    regions = _detect_regions(image_path, context)
     hit = _match_point(regions, x, y)
     if hit is not None and hit.get("name"):
         return TouchResult(
@@ -29,7 +30,7 @@ def identify(book_id: str, page_no: int, image_path: str,
             source="detection",
         )
     # 兜底：VLM 看点周围 crop
-    return _vlm_fallback(image_path, x, y, page_no)
+    return _vlm_fallback(image_path, x, y, page_no, context=context)
 
 
 # ---------- 主路：检测服务 ----------
@@ -37,7 +38,34 @@ def identify(book_id: str, page_no: int, image_path: str,
 _REGION_CACHE: dict = {}
 
 
-def _detect_regions(image_path: str):
+def _page_context(book_id: str, page_no: int) -> str:
+    """本页 OCR + 本书角色清单：局部裁剪没有语境，命名时要靠它。
+
+    "棕色矩形"只有结合"小床变成月亮船"的正文和角色库才能叫对小床；
+    给 VL 一份候选词表还能把跨页命名稳定下来（不然同一页一会儿叫
+    月亮一会儿叫太阳）。
+    """
+    import json
+    ctx = ""
+    try:
+        p = (Path(config.OUTPUT_DIR) / book_id / "structured"
+             / f"page_{int(page_no):03d}.json")
+        if p.exists():
+            ctx = json.loads(p.read_text(encoding="utf-8")).get("ocr_text", "") or ""
+    except Exception:
+        pass
+    try:
+        from backend.agents.understanding.storybook import load as load_bible
+        bible = load_bible(book_id)
+        names = list((bible.character_states or {}).keys())
+        if names:
+            ctx += f" 本书里出现的角色和物品：{('、'.join(names))}。"
+    except Exception:
+        pass
+    return ctx
+
+
+def _detect_regions(image_path: str, context: str = ""):
     """三级检测：外部服务 -> 本地 OpenCV 提议+开放词汇命名 -> 空（交给 VLM 兜底）。
     bbox 归一化 [x, y, w, h]。"""
     try:
@@ -60,7 +88,7 @@ def _detect_regions(image_path: str):
     if not regions:
         try:
             from backend.services.detector import detect
-            regions = detect(image_path) or []
+            regions = detect(image_path, context=context) or []
         except Exception as e:
             print(f"[touch] 本地检测失败: {e}")
             regions = []
@@ -80,14 +108,17 @@ def _match_point(regions, x, y):
 
 
 # ---------- 兜底：VLM crop 问答 ----------
-def _vlm_fallback(image_path, x, y, page_no) -> TouchResult:
+def _vlm_fallback(image_path, x, y, page_no, context: str = "") -> TouchResult:
     from backend.services.vlm_client import ImageObjectAnalyzer
     analyzer = ImageObjectAnalyzer(config.image_analysis_url,
                                    config.image_api_key,
                                    config.image_model)
-    prompt = (f"这是绘本画面，归一化坐标 ({x:.2f}, {y:.2f}) 处被小朋友点到了。"
-              "请说出被点到的对象名称，并用一句适合幼儿的话介绍它。"
-              '只输出 JSON：{"name": "...", "intro": "..."}')
+    prompt = (f"这是一页绘本，归一化坐标 ({x:.2f}, {y:.2f}) 处（左上为原点）"
+              "被小朋友点到了。请说出被点到的对象名称。"
+              "点到天空/背景就叫「星空」，点到文字就叫「文字」；"
+              "必须给出具体的名字，禁止回答「角落」「局部」「画面」这类模糊词。"
+              f"{(context or '')[:150]} "
+              '只输出 JSON：{"name": "...", "intro": "用一句适合幼儿的话介绍它"}')
     raw = analyzer._call_non_stream({"image_path": image_path, "prompt": prompt,
                                       "stream": False})
     name, intro = "画里的一个小角落", ""
@@ -96,6 +127,9 @@ def _vlm_fallback(image_path, x, y, page_no) -> TouchResult:
         name, intro = data.get("name", name), data.get("intro", "")
     except Exception:
         pass
+    # 模糊回答再兜一次：按位置粗判背景/文字
+    if name in ("画里的一个小角落", "局部", "画面") or not name:
+        name = "文字" if y > 0.78 else "星空"
     return TouchResult(page_no=page_no, name=name, confidence=0.5,
                        explanation=intro or _explain(name, "", page_no),
                        source="vlm_fallback")

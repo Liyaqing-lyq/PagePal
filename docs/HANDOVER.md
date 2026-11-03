@@ -76,8 +76,8 @@ pagepal/
 | 真图生视频 | ✅ | Wan2.2-I2V，整本并行提交，约 407s |
 | 分角色配音 | ✅ | CosyVoice2，旁白/小熊/星星鱼三种音色 + 情绪语速 |
 | 本地音效兜底 | ✅ | ffmpeg 合成风/水/雨/铃/鸟/脚步 |
-| 证据链问答 | ✅ | **R@1=100%、R@3=100%、带出处率 100%、幻觉防御 100%、P50 1240ms / P95 1333ms** |
-| 触控万物识别 | ✅ | 本地检测主路：0.14s 提议 8 区域，2.2s 命名（小熊/月亮船/星星灯/笑脸月亮） |
+| 证据链问答 | ✅ | **自建 50 题库：R@1=94.9%、R@3=100%、带出处率 100%、幻觉防御 100%、综合正确率 100%、P50 1483ms / P95 1678ms**；稳定性实测 20 次：成功率 100%、P50 1586ms / P95 1895ms、0 失败（`eval/stability_report.md`） |
+| 触控万物识别 | ✅ | **20 点位评测准确率 100%**（中心/边缘/星空/文字负样本位），全部走本地检测主路，点击 P50 6ms（翻页预热后缓存命中）、单页首查约 2s（`eval/touch_report.md`） |
 | 引导式伴读 | ✅ | 每页提问+鼓励反馈+读后小测 |
 | 多 Agent 面板 | ✅ | SSE 实时轨迹 + JSONL 落盘 |
 | 亲子声线克隆 | ✅ | `/api/voice/register`、`/api/voice/list`，冷链路自动用最近注册音色 |
@@ -199,12 +199,13 @@ Key 是同一个硅基流动 key（`sk-olhv...`），DeepSeek 是另一个 key�
 
 ## 七、下一步建议（按性价比排序）
 
-1. **跑隐藏 Query 集自评**：把赛题给的 query 写成 `eval/query_set.json`，用 `eval/run_eval.py --queries` 跑出数字，填进答辩文档。
-2. **视频首尾帧衔接**（补齐创新点③）：`compose` 改用 `xfade`/`acrossfade` 做真正交叉淡化；或 videogen 用上一页关键帧做低 strength 图生图约束下一页首帧。
-3. **评测数字写进 README / 创新点说明**：目前 `eval/report.md` 已有，但 README 还没引用。
-4. **前端**：阅读页显示"这一页可以点：小熊 / 月亮船 / 星星灯"（检测区域做热区提示），演示效果好。
-5. **部署 SAM+GroundingDINO 服务**（可选）：本地 detector 已够用，只有需要"像素级分割掩码"时才值得做，性价比低。
-6. **说明书/答辩材料**：素材来源清单、复核责任人、系统架构图更新。
+1. ~~跑隐藏 Query 集自评~~（已完成，见上表；隐藏测试集要等赛前培训发，届时替换 `eval/query_set.json` 重跑 `run_eval.py` 即可）
+2. ~~评测数字写进 README~~（已完成）
+3. **多模态对话历史**：✅ 已完成——提问语音落 `output/<book>/history/`、回答带证据画面，阅读页右上「📝 对话记录」抽屉可回听/回看；`/api/qa/history` 返回 `audio_url`/`image_url`。
+4. **统一评测接口**：✅ 已完成——`POST /api/eval/query`（文本或 `audio_base64` 语音进 → answer + evidences + defense + latency 出，`with_audio:true` 可带回答语音），赛题评测流程来了直接对接。
+5. **自定义音色入口**：后端 `/api/voice/register` 已通，但阅读页还没有"家长音色"入口（`voice_register.html` 孤立无链接）；建议在阅读页加弹窗：录音注册 → 选音色 → 当前页重配音。
+6. **部署 SAM+GroundingDINO 服务**（可选）：本地 detector 已够用（20 点位 100%），只有需要"像素级分割掩码"时才值得做，性价比低。
+7. **说明书/答辩材料**：素材来源清单、复核责任人、系统架构图更新；把 `eval/report.md`、`touch_report.md`、`stability_report.md` 三份数据搬进去。
 
 ---
 

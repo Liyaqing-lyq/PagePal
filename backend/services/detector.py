@@ -23,7 +23,7 @@ import numpy as np  # type: ignore
 # 区域提议参数
 _TARGET_W = 640
 _MIN_AREA = 0.008      # 太小的碎块丢掉
-_MAX_AREA = 0.75       # 快占满整图的框没信息量
+_MAX_AREA = 0.55       # 快占满整图的框没信息量（整图大框会把所有点击都吞掉）
 _MAX_REGIONS = 8
 _NMS_IOU = 0.55
 
@@ -40,6 +40,7 @@ def propose_regions(image_path: str, max_regions: int = _MAX_REGIONS) -> List[Di
     total = float(w * h)
 
     boxes: List[Tuple[int, int, int, int, float]] = []
+    kept_bg: List[Tuple[int, int, int, int, float]] = []   # 被面积上限过滤的大色块（多为背景）
 
     # ---- 1) 边缘/轮廓提议：抓形状清晰的物体 ----
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
@@ -77,6 +78,8 @@ def propose_regions(image_path: str, max_regions: int = _MAX_REGIONS) -> List[Di
             area = bw * bh / total
             if _MIN_AREA <= area <= _MAX_AREA and bw > 24 and bh > 24:
                 boxes.append((int(x), int(y), int(bw), int(bh), 0.4))
+            elif area > _MAX_AREA:
+                kept_bg.append((int(x), int(y), int(bw), int(bh), 0.2))
 
     if not boxes:
         return []
@@ -91,6 +94,17 @@ def propose_regions(image_path: str, max_regions: int = _MAX_REGIONS) -> List[Di
         out.append({"bbox": [round(x / w, 3), round(y / h, 3),
                              round(bw / w, 3), round(bh / h, 3)],
                     "confidence": round(min(sc, 0.95), 2)})
+
+    # ---- 4) 背景兜底：孩子点星空/夜空也得有名字可回 ----
+    # 被面积上限过滤掉的最大色块（通常是整片背景）保留一个 scene 框，
+    # 排在最后、置信度低；点位匹配按"最小面积优先"，不会抢物体的答案。
+    if not any(r["bbox"][2] * r["bbox"][3] > 0.5 for r in out):
+        big = max(kept_bg, key=lambda b: b[2] * b[3]) if kept_bg else None
+        if big is not None:
+            x, y, bw, bh, _ = big
+            out.append({"bbox": [round(x / w, 3), round(y / h, 3),
+                                 round(bw / w, 3), round(bh / h, 3)],
+                        "confidence": 0.3, "type": "scene"})
     return out
 
 
@@ -150,15 +164,38 @@ def _contact_sheet(image_path: str, regions: List[Dict], out_path: str) -> bool:
     return bool(cv2.imwrite(out_path, sheet))
 
 
-def name_regions(image_path: str, regions: List[Dict]) -> List[Dict]:
-    """开放词汇命名：一次 VL 调用给所有候选框起名。失败时保留 region_type 占位。"""
+def name_regions(image_path: str, regions: List[Dict], context: str = "") -> List[Dict]:
+    """开放词汇命名：一次 VL 调用给所有候选框起名。失败时保留 region_type 占位。
+
+    context 传本页文字（OCR 标题等）：局部裁剪没有画面语境，"棕色矩形"
+    只有结合"小床变成月亮船"的正文才能叫对小床。示例名必须用占位词，
+    不能写"月亮船"——模型会把示例当答案全抄（踩过：8 个框全叫月亮船）。
+    """
     if not regions:
         return regions
     from backend import config
+
+    # 规则可命中的先命名，不进 VL：背景就是星空、细长条在页面底部就是文字。
+    # 这两类每次问 VL 答案都飘（一会儿叫太阳一会儿叫月亮船），固定下来才稳。
+    done, to_ask = [], []
+    for r in regions:
+        bx, by, bw, bh = r["bbox"]
+        if r.get("type") == "scene":
+            r["name"] = "星空"
+            done.append(r)
+        elif bw / max(bh, 1e-6) > 3.5 and (by + bh / 2) > 0.7:
+            r["name"] = "文字"
+            done.append(r)
+        else:
+            to_ask.append(r)
+    if not to_ask:
+        return done
+    regions = to_ask
+
     if not config.image_analysis_url:
         for r in regions:
             r.setdefault("type", "object")
-        return regions
+        return done + regions
 
     tmp_dir = Path(tempfile.gettempdir()) / "pagepal_det"
     tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -171,10 +208,13 @@ def name_regions(image_path: str, regions: List[Dict]) -> List[Dict]:
         analyzer = ImageObjectAnalyzer(config.image_analysis_url,
                                        config.image_api_key,
                                        config.image_model)
-        prompt = ("图里有 {} 个编号的绘本画面局部，请按编号说出每个局部里"
-                  "最显眼的东西叫什么，适合讲给 3-6 岁孩子听。"
-                  '只输出 JSON 数组：[{{"i": 1, "name": "月亮船"}}, ...]，'
-                  "不要输出其他内容。").format(len(regions))
+        prompt = ("这是从一页绘本里裁出的 {} 个编号局部。请按编号说出每个局部里"
+                  "最显眼的东西叫什么，用讲给 3-6 岁孩子听的词。"
+                  "本页绘本文字是：「{}」，请结合这个语境命名——"
+                  "比如画里的黄色圆就是月亮船，棕色方块是小床；"
+                  "局部主要是文字就叫「文字」，是天空就叫「星空」。"
+                  '只输出 JSON 数组：[{{"i": 1, "name": "东西的名字"}}, ...]，'
+                  "不要输出其他内容。").format(len(regions), (context or "")[:120])
         raw = analyzer._call_non_stream({"image_path": str(sheet),
                                          "prompt": prompt, "stream": False})
         lut = _parse_name_list(str(raw))
@@ -185,15 +225,15 @@ def name_regions(image_path: str, regions: List[Dict]) -> List[Dict]:
         print(f"[detector] 命名失败: {e}")
         for r in regions:
             r.setdefault("type", "object")
-    return regions
+    return done + regions
 
 
-def detect(image_path: str) -> List[Dict]:
+def detect(image_path: str, context: str = "") -> List[Dict]:
     """对外主入口：返回 [{bbox, type, name, confidence}]（bbox 归一化 xywh）。"""
     regions = propose_regions(image_path)
     if not regions:
         return []
-    return name_regions(image_path, regions)
+    return name_regions(image_path, regions, context=context)
 
 
 def _parse_name_list(raw: str) -> Dict[int, str]:

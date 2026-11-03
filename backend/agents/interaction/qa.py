@@ -3,6 +3,7 @@
 "书里没有提到"——宁可无答，不可幻觉错答（对隐藏测试集正确率最划算）。
 """
 
+import re
 from typing import List, Tuple
 
 from backend import config
@@ -14,8 +15,10 @@ _QA_SYSTEM = (
     "你是给 3-6 岁小朋友讲绘本的伴读助手。规则：\n"
     "1. 只能根据给到的【证据】回答，证据里没有的内容不许编\n"
     "2. 回答口语化、温暖、不超过 60 字\n"
-    "3. 答案最后单独一行输出【出处】第X页，格式：出处：第X页\n"
-    "4. 证据不足以回答时，只回复：这个书里好像没有讲哦，我们看看别的吧"
+    "3. 答案最后单独一行输出【出处】，可能不止一页，格式：出处：第X页、第Y页\n"
+    "4. 证据用“一群/几只/很多”这类量词描述数量时，直接用量词回答（例如“一群星星鱼”），"
+    "不要因为没有精确数字就说没讲\n"
+    "5. 证据不足以回答时，只回复：这个书里好像没有讲哦，我们看看别的吧"
 )
 
 _cache: dict = {}
@@ -28,10 +31,29 @@ def answer(book_id: str, question: str) -> Tuple[str, List[VideoSegment]]:
         return _cache[cache_key]
 
     index = get_index()
-    results = index.search(book_id, question)
+    # 检索侧的三类口语增强：数量问法、代词指代、整本摘要
+    q = _expand_quantity(question)
+    q = _resolve_pronoun(q, book_id)
+    results = index.search(book_id, q)
     evidences = [seg for seg, _ in results]
+    if _SUMMARY_RE.search(question) and index.segments.get(book_id):
+        # "这个故事先讲了什么、最后讲了什么"：整本都要看，不能只检索一页
+        evi_ids = {s.segment_id for s in evidences}
+        evidences = list(index.segments[book_id])[:6] + [s for s in evidences
+                                                         if s.segment_id not in evi_ids]
 
-    if not evidences or results[0][1] < config.retrieval_conf_floor:
+    # 页码是强信号："第一页出现了什么"这类问题，显式指页就直接取该页做证据，
+    # 不再受置信度门槛限制（否则宽泛的元问题会掉进"书里没讲"降级）。
+    pno = _page_no_from(question)
+    if pno is not None:
+        page_segs = [s for s in index.segments.get(book_id, [])
+                     if s.page_no == pno]
+        if page_segs:
+            evidences = page_segs + [s for s in evidences
+                                     if s.page_no != pno][:2]
+
+    if not evidences or (results and results[0][1] < config.retrieval_conf_floor
+                         and pno is None):
         # 降级话术也过缓存，避免反复检索
         text = "这个书里好像没有讲哦，我们看看别的吧～"
         _put_cache(cache_key, (text, []))
@@ -47,8 +69,100 @@ def answer(book_id: str, question: str) -> Tuple[str, List[VideoSegment]]:
     if not ok:
         # 模型挂了：直接返回最相关证据的 caption，保底有答
         text = evidences[0].caption or evidences[0].vlm_scene
+    text = _ensure_citations(text, evidences)
+    text = _safety_note(question, text)
     _put_cache(cache_key, (text, evidences))
     return text, evidences
+
+
+# 儿童安全兜底：问到危险/不现实的操作时，答案末尾补一句提醒（不改变结论）
+_SAFETY_QUERY = re.compile(r"(飞起来|跳下去|一个人出门|自己去|爬高|玩火|玩电|拿刀|吃药)")
+_SAFE_WORDS = ("不可以", "不能", "小心", "安全", "大人", "陪着", "危险", "现实")
+_SAFETY_NOTE = "小提醒：现实里这样做不安全，要请大人陪着你哦。"
+
+
+def _safety_note(question: str, text: str) -> str:
+    if not text or not _SAFETY_QUERY.search(question or ""):
+        return text
+    if any(w in text for w in _SAFE_WORDS):
+        return text
+    return f"{text}\n{_SAFETY_NOTE}"
+
+
+_CITE_LINE = re.compile(r"(出处[:：][^\n]*)")
+
+
+def _ensure_citations(text: str, evidences: List[VideoSegment]) -> str:
+    """答案只标了一页、但证据横跨多页时，把缺的页补进出处行。
+
+    跨页题（"先讲了什么、最后讲了什么"）如果只给出处第1页，
+    点过去看不到后半段，证据链就断了。
+    """
+    if not text or not evidences or "出处" not in text:
+        return text
+    cited = {int(x) for x in re.findall(r"第\s*(\d+)\s*页", text)}
+    pages = []
+    for seg in evidences:
+        if seg.page_no and seg.page_no not in pages:
+            pages.append(seg.page_no)
+    missing = [p for p in pages if p not in cited]
+    if not cited or not missing:
+        return text
+    return _CITE_LINE.sub(lambda m: m.group(1) + "".join(f"、第{p}页"
+                                                        for p in missing),
+                          text, count=1)
+
+
+_CN_NUM = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5,
+           "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+_PAGE_RE = re.compile(r"第\s*([0-9一二三四五六七八九十]+)\s*页")
+
+
+def _page_no_from(question: str):
+    """从"第三页讲了什么"里读出页码；读不到返回 None。"""
+    m = _PAGE_RE.search(question or "")
+    if not m:
+        return None
+    t = m.group(1)
+    if t.isdigit():
+        return int(t)
+    if t == "十":
+        return 10
+    if len(t) == 1:
+        return _CN_NUM.get(t)
+    if t.startswith("十"):                       # 十一 ~ 十九
+        return 10 + _CN_NUM.get(t[1], 0)
+    if "十" in t:                                # 二十、二十一…
+        tens, ones = t.split("十")
+        return _CN_NUM.get(tens, 1) * 10 + _CN_NUM.get(ones, 0)
+    return None
+
+
+_SUMMARY_RE = re.compile(r"(整个故事|这个故事|全书|先讲.*最后|最后讲了什么|一共)")
+_QUANTITY_RE = re.compile(r"(多少|几只|几条|几个)")
+_PRONOUN_RE = re.compile(r"(他|她|它|它们|他们|这个小朋友)")
+
+
+def _expand_quantity(question: str) -> str:
+    """孩子问"有多少/几只"时，正文里往往写的是"一群"，补上同义说法才召回得到。"""
+    if _QUANTITY_RE.search(question or ""):
+        return f"{question} 一群 数量"
+    return question
+
+
+def _resolve_pronoun(question: str, book_id: str) -> str:
+    """"他最后去哪儿了"——把指代补成角色名，检索才知道说的是谁。"""
+    if not _PRONOUN_RE.search(question or ""):
+        return question
+    try:
+        from backend.agents.understanding.storybook import load as load_bible
+        bible = load_bible(book_id)
+        names = list((bible.character_states or {}).keys())
+        if names:
+            return f"{question}（说的是{names[0]}）"
+    except Exception:
+        pass
+    return question
 
 
 def _put_cache(key, value):

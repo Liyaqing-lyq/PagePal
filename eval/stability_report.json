@@ -1,0 +1,152 @@
+{
+  "book_id": "book_i2v_full",
+  "n": 20,
+  "success_rate": 1.0,
+  "accuracy": 1.0,
+  "p50_ms": 1586,
+  "p95_ms": 1895,
+  "max_ms": 1898,
+  "failures": 0,
+  "rows": [
+    {
+      "q": "月亮船是怎么来的？",
+      "type": "has_answer",
+      "ms": 1788,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "谁把小床变成了月亮船？",
+      "type": "has_answer",
+      "ms": 1309,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "这个故事发生在什么时候？",
+      "type": "has_answer",
+      "ms": 1694,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "故事里的小熊叫什么名字？",
+      "type": "has_answer",
+      "ms": 1606,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "阿吉出发前做了什么？",
+      "type": "has_answer",
+      "ms": 1580,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "第一页里出现了什么？",
+      "type": "has_answer",
+      "ms": 1357,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "阿吉的小床变成了什么？",
+      "type": "has_answer",
+      "ms": 1898,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "夜里阿吉为什么要起床？",
+      "type": "has_answer",
+      "ms": 1639,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "阿吉在银河里遇到了谁？",
+      "type": "has_answer",
+      "ms": 1895,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "星星鱼在做什么？",
+      "type": "has_answer",
+      "ms": 1261,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "月亮船经过了哪里？",
+      "type": "has_answer",
+      "ms": 1513,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "星星鱼的眼睛是什么样的？",
+      "type": "has_answer",
+      "ms": 1648,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "谁围着月亮船？",
+      "type": "has_answer",
+      "ms": 1681,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "第二页讲的是什么事？",
+      "type": "has_answer",
+      "ms": 1312,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "阿吉坐着什么去旅行的？",
+      "type": "has_answer",
+      "ms": 1840,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "银河里出现了什么动物？",
+      "type": "has_answer",
+      "ms": 1425,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "月亮船最后回到了哪里？",
+      "type": "has_answer",
+      "ms": 1592,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "天快亮的时候阿吉做了什么？",
+      "type": "has_answer",
+      "ms": 1469,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "阿吉在和谁告别？",
+      "type": "has_answer",
+      "ms": 1458,
+      "http_ok": true,
+      "correct": true
+    },
+    {
+      "q": "阿吉最后回家了吗？",
+      "type": "has_answer",
+      "ms": 1467,
+      "http_ok": true,
+      "correct": true
+    }
+  ]
+}

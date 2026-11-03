@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException, Request
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -43,7 +43,7 @@ def health():
         "tts": _endpoint_ready(config.tts_api_url),
         "image": _endpoint_ready(config.text2image_url),
         "video": _endpoint_ready(config.image2video_url),
-        "asr": _endpoint_ready(config.asr_ws_server_url),
+        "asr": _endpoint_ready(config.asr_ws_server_url) or _endpoint_ready(config.asr_url),
     }}
 
 
@@ -301,6 +301,31 @@ def touch_regions(body: dict):
     return {"regions": [{"bbox": r.get("bbox"), "name": r.get("name", ""),
                          "confidence": r.get("confidence", 0.0)}
                         for r in regions if r.get("name")]}
+
+
+@app.post("/api/asr")
+async def asr(request: Request):
+    """语音识别：接收浏览器录的一小段音频，返回文字。
+
+    优先级：云端 ASR（SenseVoice）→ 失败返回空串，前端仍可用浏览器识别兜底。
+    """
+    from backend.services.asr_client import create_asr
+    gen = create_asr(config.asr_url, config.asr_api_key, config.asr_model)
+    if gen is None:
+        return {"text": "", "source": "unconfigured"}
+    body = await request.body()
+    if not body:
+        return {"text": "", "source": "empty"}
+    tmp_dir = config.OUTPUT_DIR / "asr_tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    raw = tmp_dir / f"{uuid.uuid4().hex[:10]}.audio"
+    raw.write_bytes(body)
+    text = gen.transcribe(str(raw))
+    try:
+        raw.unlink()
+    except Exception:
+        pass
+    return {"text": text or "", "source": "cloud"}
 
 
 @app.post("/api/touch/identify")

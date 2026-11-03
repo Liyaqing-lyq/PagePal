@@ -29,12 +29,14 @@ def make_shot(page: PageData, bible: StoryBible,
     from backend.agents.understanding.storybook import _get_agent as _bible_get_agent
     context = _bible_get_agent().context_for_generation(bible, page.page_no)
     card_hint = "、".join(c.name for c in (cards or [])) or "（未识别到角色）"
+    age_fit = (getattr(page, "age_fit", "") or "3-6").strip()
 
     llm = LLMClient(system_prompt=_SHOT_SYSTEM)
     shot = llm.call_json(
         f"{context}\n\n"
         f"第 {page.page_no} 页原始内容：\n文字：{page.ocr_text}\n"
-        f"画面：{page.vlm_description}\n出场角色：{page.characters}（角色库：{card_hint}）\n\n"
+        f"画面：{page.vlm_description}\n出场角色：{page.characters}（角色库：{card_hint}）\n"
+        f"适读年龄：{age_fit}。{_age_hint(age_fit)}\n\n"
         f"只输出 JSON：\n{SHOT_SCHEMA}",
         max_new_token=640,
     )
@@ -107,3 +109,23 @@ def _zh_len(s: str) -> int:
     """中文按 1 字算，连续英文/数字串按整体 1 个词算。"""
     import re
     return len(re.findall(r"[\u4e00-\u9fff]|[A-Za-z0-9]+", s or ""))
+
+
+def _age_hint(age_fit: str) -> str:
+    """按适读年龄给出语言难度约束（创新点⑨的年龄适配落到生成侧）。
+
+    视觉模型会给出每页的适读区间，低龄页要求句子更短、用词更具体，
+    高龄页允许出现简单因果与情绪词。
+    """
+    import re
+    nums = [int(n) for n in re.findall(r"\d+", age_fit or "")][:2]
+    hi = max(nums) if nums else 6
+    if hi <= 4:
+        return ("这个年龄的孩子只能听懂很短的句子：每句不超过 8 个字，"
+                "只用看得见摸得着的具体事物，不要出现抽象情绪词和因果连接词。")
+    if hi <= 6:
+        return ("每句不超过 12 个字，多用具体名词和动作，"
+                "可以出现开心、害怕这类简单情绪词，不要讲道理。")
+    if hi <= 9:
+        return "可以用 15 字左右的句子，允许简单的因果（因为…所以…）和心理描写。"
+    return "句子可以稍长，允许少量抒情与总结。"

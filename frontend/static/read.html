@@ -541,8 +541,51 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
     rec.onend = () => { if (recording) { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; } };
   }
 
+  /* 兜底：浏览器没有原生识别时，录音 5 秒交给后端 /api/asr */
+  let mr = null, mrChunks = [];
+  async function startMediaRecorder() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mr = new MediaRecorder(stream);
+      mrChunks = [];
+      mr.ondataavailable = (e) => { if (e.data.size) mrChunks.push(e.data); };
+      mr.onstop = async () => {
+        recording = false;
+        mic.textContent = "…识别中";
+        mic.classList.remove("on");
+        stream.getTracks().forEach(t => t.stop());
+        try {
+          const blob = new Blob(mrChunks, { type: mr.mimeType || "audio/webm" });
+          const r = await fetch("/api/asr", { method: "POST", body: blob });
+          const d = await r.json();
+          if (d.text) {
+            document.getElementById("qa-input").value = d.text;
+            askQuestion();
+          } else {
+            mic.textContent = "没听清";
+            setTimeout(() => (mic.textContent = "🎤"), 1500);
+          }
+        } catch (e) {
+          mic.textContent = "🎤";
+        }
+      };
+      mr.start();
+      recording = true;
+      mic.textContent = "● 听";
+      mic.classList.add("on");
+      setTimeout(() => { if (mr && mr.state !== "inactive") mr.stop(); }, 5000);
+    } catch (e) {
+      mic.textContent = "没麦克风权限";
+      setTimeout(() => (mic.textContent = "🎤"), 1800);
+    }
+  }
+
   mic.addEventListener("click", () => {
-    if (recording) { try { rec.stop(); } catch (e) {} return; }
+    if (recording) {
+      if (mr && mr.state !== "inactive") mr.stop();
+      else if (rec) { try { rec.stop(); } catch (e) {} }
+      return;
+    }
     if (rec) {
       try {
         rec.start();
@@ -552,8 +595,7 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
         return;
       } catch (e) {}
     }
-    mic.textContent = "浏览器不支持语音";
-    setTimeout(() => (mic.textContent = "🎤"), 1800);
+    startMediaRecorder();
   });
 })();
 </script>

@@ -73,8 +73,12 @@ text2music_url = _env("TEXT2MUSIC_URL")
 text2music_api_key = _env("TEXT2MUSIC_API_KEY")
 text2music_model = _env("TEXT2MUSIC_MODEL", "imagination-bgm")
 
-# ASR（WebSocket 流式）
+# ASR（WebSocket 流式，赛题网关）
 asr_ws_server_url = _env("ASR_WS_SERVER_URL")
+# ASR（HTTP 文件识别，硅基流动 SenseVoice）；两者都没配则前端用浏览器识别
+asr_url = _env("ASR_URL")
+asr_api_key = _env("ASR_API_KEY", _env("LLM_API_KEY"))
+asr_model = _env("ASR_MODEL", "FunAudioLLM/SenseVoiceSmall")
 
 # Embedding（视频索引向量化；未配置时检索自动退化为纯 BM25）
 embedding_url = _env("EMBEDDING_URL")

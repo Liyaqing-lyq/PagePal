@@ -14,23 +14,42 @@ _NORMALIZE = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
               f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS},format=yuv420p")
 
 
-def merge(shots: List[Tuple], out_dir: Path, fade: bool = True) -> Optional[Path]:
+def merge(shots: List[Tuple], out_dir: Path, fade: bool = True,
+          transition: str = "xfade") -> Optional[Path]:
     """shots: [(page, shot, clip_path, audio_path), ...]
 
-    fade=True 时每页首尾各加 0.5s 黑场淡入淡出，避免翻页硬切。
+    transition="xfade"（默认）：页与页之间做真正的交叉淡化，
+    上一页画面淡出的同时下一页画面淡入，视觉上首尾相接、无黑场，
+    这是创新点③"页间连贯"在视频层的落地。
+    交叉淡化失败（片段规格异常/ffmpeg 不支持）时自动退回
+    "逐页淡入淡出 + 拼接"的黑场转场方案，保证一定有成片。
     """
     if not ffmpeg_available():
         return None
     final = out_dir / "final.mp4"
+
+    page_files, durs = [], []
+    for page, shot, clip, audio in shots:
+        merged = _mux(clip, audio, out_dir, page.page_no, fade=False)
+        if merged:
+            page_files.append(merged)
+            durs.append(_wav_duration(audio))
+
+    if not page_files:
+        return None
+    if len(page_files) == 1:
+        return Path(page_files[0]).replace(final)
+
+    if transition == "xfade" and all(d > 1.2 for d in durs):
+        if _concat_xfade(page_files, durs, final):
+            return final
+
+    # 退回方案：逐页烧黑场淡入淡出后顺序拼接
     page_files = []
     for page, shot, clip, audio in shots:
         merged = _mux(clip, audio, out_dir, page.page_no, fade=fade)
         if merged:
             page_files.append(merged)
-    if not page_files:
-        return None
-    if len(page_files) == 1:
-        return Path(page_files[0]).replace(final)
     return _concat(page_files, final)
 
 
@@ -101,3 +120,40 @@ def _wav_duration(path) -> float:
             return w.getnframes() / float(w.getframerate() or 16000)
     except Exception:
         return 0.0
+
+
+def _concat_xfade(files: List, durs: List[float], target: Path,
+                  fade: float = 0.6) -> bool:
+    """用 xfade + acrossfade 把各页交叉淡化成一整条片。
+
+    offset_i = 前 i 段总时长 - i * fade，即每一段提前 fade 秒开始接班，
+    于是"上一页的最后一帧"与"下一页的第一帧"在时间轴上重叠过渡。
+    """
+    if len(files) < 2 or len(files) != len(durs):
+        return False
+    cmd = [ffmpeg_exe(), "-y"]
+    for f in files:
+        cmd += ["-i", str(f)]
+
+    v, a = "[0:v]", "[0:a]"
+    offset, parts = 0.0, []
+    for i in range(1, len(files)):
+        offset += durs[i - 1] - fade
+        if offset <= 0:
+            return False
+        nv, na = f"[v{i}]", f"[a{i}]"
+        parts.append(f"{v}[{i}:v]xfade=transition=fade:duration={fade}:"
+                     f"offset={offset:.3f}{nv}")
+        parts.append(f"{a}[{i}:a]acrossfade=d={fade}:c1=tri:c2=tri{na}")
+        v, a = nv, na
+
+    cmd += ["-filter_complex", ";".join(parts),
+            "-map", v, "-map", a,
+            "-c:v", "libx264", "-preset", "fast", "-crf", "20",
+            "-c:a", "aac", "-b:a", "128k", str(target)]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, timeout=900)
+        return target.exists() and target.stat().st_size > 0
+    except Exception as e:
+        print(f"[compose] 交叉淡化失败，退回黑场转场: {e}")
+        return False

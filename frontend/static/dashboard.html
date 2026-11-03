@@ -16,10 +16,13 @@
     --bad: #d9776b;
     --line: #ead9bd;
     --mono: "Cascadia Code", Consolas, monospace;
+    --paper: url("/static/assets/paper.png");
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: var(--bg);
+    background-color: var(--bg);
+    background-image: var(--paper),
+      radial-gradient(1100px 620px at 50% -8%, rgba(255, 251, 240, .9), rgba(255, 251, 240, 0) 62%);
     color: var(--ink);
     font-family: "Yuanti SC", "YouYuan", "幼圆", "PingFang SC",
                  "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;

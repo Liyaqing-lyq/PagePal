@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/companion.css">
 <style>
   :root {
-    --bg: #fbf4e8;
+    --bg: #f6eedb;
     --panel: #fffdf8;
     --ink: #4b3a28;
     --sub: #9a8b78;
@@ -20,14 +20,20 @@
     --ok: #67a66b;
     --bad: #d9776b;
     --line: #ead9bd;
+    --paper: url("/static/assets/paper.png");
+    --paper-dark: url("/static/assets/paper-dark.png");
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: var(--bg); color: var(--ink);
+    color: var(--ink);
     font-family: "Yuanti SC", "YouYuan", "幼圆", "PingFang SC",
                  "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
     font-size: 17px;
     padding: 20px 26px 150px;
+    background-color: var(--bg);
+    background-image: var(--paper),
+      radial-gradient(1100px 620px at 50% -8%, rgba(255, 251, 240, .9), rgba(255, 251, 240, 0) 62%),
+      linear-gradient(180deg, #f8f0de 0%, #f2e6cd 100%);
   }
   header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
   header .brand { width: 52px; height: 48px; object-fit: contain; }
@@ -49,16 +55,28 @@
   a { color: var(--sub); text-decoration: none; font-size: 14px; }
   a:hover { color: var(--accent-deep); }
 
-  /* ---------- 舞台 ---------- */
+  /* ---------- 舞台（一页纸质书） ---------- */
   .stage-card {
     max-width: 1020px; margin: 0 auto;
-    background: var(--panel); border: 2px solid var(--line);
-    border-radius: 26px; padding: 18px 20px 20px;
-    box-shadow: 0 14px 30px rgba(150, 110, 60, .08);
+    background: var(--panel); background-image: var(--paper);
+    border: 2px solid var(--line);
+    border-radius: 22px; padding: 18px 20px 20px;
+    box-shadow: 0 3px 0 #e7d9bd, 0 18px 34px rgba(150, 110, 60, .14);
+    position: relative;
+  }
+  /* 书脊：左侧一条装订痕 */
+  .stage-card::before {
+    content: ""; position: absolute; left: 10px; top: 14px; bottom: 14px; width: 7px;
+    border-radius: 6px;
+    background: linear-gradient(90deg, rgba(150, 112, 62, .16), rgba(150, 112, 62, .03) 65%, transparent);
+    pointer-events: none;
   }
   .screen {
-    position: relative; background: #2d2620; border-radius: 22px;
+    position: relative; background: #2d2620; border-radius: 18px;
     overflow: hidden; aspect-ratio: 16 / 9;
+    perspective: 1600px;
+    border: 3px solid #40342a;
+    box-shadow: inset 0 0 0 2px rgba(255, 250, 238, .08);
   }
   .screen video { width: 100%; height: 100%; display: block; object-fit: contain; }
   .screen.tapping { cursor: crosshair; }
@@ -66,10 +84,39 @@
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     color: #cdbfa8; font-size: 17px; text-align: center; line-height: 2; padding: 20px;
   }
+  /* 页码：从书口垂下来的丝带书签 */
   .screen .badge {
-    position: absolute; left: 14px; top: 14px; background: rgba(43, 34, 26, .72);
-    color: #fdf3e0; font-size: 14px; padding: 5px 14px; border-radius: 999px;
+    position: absolute; right: 22px; top: -4px; z-index: 7;
+    background: var(--sun); color: #5a3d12;
+    font-size: 13.5px; font-weight: 800; letter-spacing: 1px;
+    padding: 12px 13px 16px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+    filter: drop-shadow(0 3px 4px rgba(60, 40, 10, .3));
   }
+  /* 翻页纸：真实页图贴上去，绕书脊转走 */
+  .leaf {
+    position: absolute; inset: 0; z-index: 6;
+    background-color: #f6ecd8; background-size: cover; background-position: center;
+    transform-origin: left center; opacity: 0; pointer-events: none;
+    backface-visibility: hidden; will-change: transform, opacity;
+  }
+  .leaf::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgba(58, 38, 14, .42), rgba(58, 38, 14, .06) 40%, rgba(255, 252, 244, .1) 86%, rgba(58, 38, 14, .22)),
+                var(--paper);
+  }
+  .leaf.fwd.run { animation: leaf-fwd .6s cubic-bezier(.5, .04, .34, 1) forwards; }
+  .leaf.back.run { animation: leaf-back .6s cubic-bezier(.5, .04, .34, 1) forwards; }
+  @keyframes leaf-fwd  { 0% { opacity: 1; transform: rotateY(0); } 100% { opacity: 1; transform: rotateY(-88deg); } }
+  @keyframes leaf-back { 0% { opacity: 1; transform: rotateY(-88deg); } 100% { opacity: 1; transform: rotateY(0); } }
+  .leaf.fade { opacity: 0; transition: opacity .26s ease; }
+  /* 翻页时投在下一页上的阴影扫过 */
+  .sweep {
+    position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0;
+    background: linear-gradient(90deg, transparent 30%, rgba(30, 20, 8, .34) 50%, transparent 70%);
+  }
+  .sweep.run { animation: sweep-go .6s ease-out forwards; }
+  @keyframes sweep-go { 0% { opacity: 0; transform: translateX(34%); } 45% { opacity: 1; } 100% { opacity: 0; transform: translateX(-34%); } }
   @keyframes pop { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
   .screen .tap-mark {
     position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px;
@@ -86,21 +133,45 @@
   }
   .hint:hover { background: var(--tan-soft); border-color: var(--tan); }
 
+  /* 旁白：手写便签纸 */
   .caption {
-    margin-top: 14px; background: var(--tan-soft); border-radius: 18px;
-    padding: 14px 18px; font-size: 20px; line-height: 1.8; min-height: 66px;
+    margin-top: 14px; position: relative;
+    background: #fdf6e6; background-image: var(--paper);
+    border: 2px dashed #dcc79c; border-radius: 16px;
+    padding: 14px 20px 14px 52px; font-size: 20px; line-height: 1.8; min-height: 66px;
+    box-shadow: 0 2px 0 rgba(150, 110, 60, .07);
+  }
+  .caption::before {
+    content: "❝"; position: absolute; left: 16px; top: 8px;
+    font-size: 26px; color: var(--tan); font-family: Georgia, serif;
   }
   .caption .sub { font-size: 14px; color: var(--sub); margin-top: 5px; }
 
-  .controls { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-  .controls .page-btn { font-size: 17px; font-weight: 700; padding: 11px 22px; }
-  .controls .pager { font-size: 16px; color: var(--sub); min-width: 96px; text-align: center; }
-  .dots { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
-  .dots i {
-    width: 30px; height: 8px; border-radius: 5px; background: var(--line);
-    cursor: pointer; transition: background .2s;
+  .controls { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+  .controls .page-btn { font-size: 17px; font-weight: 700; padding: 11px 22px; border-radius: 999px; }
+  .controls .pager {
+    font-size: 15.5px; color: #7a6547; min-width: 96px; text-align: center;
+    background: var(--tan-soft); border: 1.5px solid #ecd9b4; border-radius: 999px; padding: 7px 10px;
   }
-  .dots i.on { background: var(--sun); }
+  .dots { display: flex; gap: 7px; margin-top: 14px; flex-wrap: wrap; }
+  .dots i {
+    width: 34px; height: 22px; border-radius: 7px 9px 9px 7px; cursor: pointer;
+    background: #f1e4c8; background-image: var(--paper);
+    border: 1.5px solid #e0cd9f;
+    box-shadow: 0 1.5px 0 #dcc79c;
+    transition: background .2s, transform .15s;
+    position: relative;
+  }
+  .dots i::after {
+    content: ""; position: absolute; right: 4px; top: 50%; width: 5px; height: 5px;
+    border-radius: 50%; background: #d8c294; transform: translateY(-50%);
+  }
+  .dots i:hover { transform: translateY(-2px); }
+  .dots i.on {
+    background: var(--sun); border-color: #e3a93c;
+    box-shadow: 0 2px 0 #d99f2e;
+  }
+  .dots i.on::after { background: #a8761d; }
 
   /* ---------- 抽屉（聊天 / 记录 / 家长） ---------- */
   .drawer-mask {
@@ -110,7 +181,8 @@
   .drawer-mask.on { opacity: 1; pointer-events: auto; }
   .drawer {
     position: fixed; top: 0; right: 0; height: 100vh; width: min(410px, 94vw);
-    background: var(--panel); border-left: 2px solid var(--line); z-index: 41;
+    background: var(--panel); background-image: var(--paper);
+    border-left: 2px solid var(--line); z-index: 41;
     transform: translateX(100%); transition: transform .22s ease;
     display: flex; flex-direction: column; box-shadow: -10px 0 26px rgba(120, 90, 40, .10);
   }
@@ -270,6 +342,8 @@
   <section class="stage-card">
     <div class="screen" id="screen">
       <video id="player" controls playsinline preload="metadata"></video>
+      <div class="sweep" id="sweep"></div>
+      <div class="leaf" id="leaf"></div>
       <div class="placeholder" id="placeholder">选一本绘本，咕咕陪你读<br><span style="font-size:13px">（书架上还没有？回书架导入几页绘本图）</span></div>
       <div class="badge" id="badge" style="display:none">第 1 页</div>
       <div class="hint-row" id="touch-hints"></div>
@@ -362,7 +436,7 @@ async function loadBook(id) {
   history.replaceState(null, "", url);
 
   $("dots").innerHTML = book.pages.map((p, i) => `<i data-i="${i}" title="第${p.page_no}页"></i>`).join("");
-  $("dots").querySelectorAll("i").forEach(el => el.onclick = () => goPage(+el.dataset.i));
+  $("dots").querySelectorAll("i").forEach(el => el.onclick = () => turnTo(+el.dataset.i));
   $("stage-meta").textContent =
     `${book.page_count} 页 · ${book.has_video ? "动画已生成" : "暂无动画"}`;
   owl.say(`《${book.title || book.name || book.book_id}》来啦！翻页，我讲给你听。`, { mood: "happy" });
@@ -370,6 +444,59 @@ async function loadBook(id) {
 }
 
 /* ---------------- 翻页与播放 ---------------- */
+/* 翻页 = 一张真页图的"纸"绕书脊转走：先铺旧页（向后翻时铺新页），
+   途中换内容，沙沙声用 WebAudio 现场合成，不用音频文件。 */
+let flipBusy = false, audioCtx = null;
+
+function flipSound() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = audioCtx, dur = 0.28;
+    const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) {
+      const k = i / d.length;
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - k, 1.6) * Math.sin(k * Math.PI) ** 0.5;
+    }
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const bp = ctx.createBiquadFilter(); bp.type = "bandpass";
+    bp.frequency.setValueAtTime(900, ctx.currentTime);
+    bp.frequency.exponentialRampToValueAtTime(2600, ctx.currentTime + dur * 0.7);
+    bp.Q.value = 0.8;
+    const g = ctx.createGain(); g.gain.value = 0.10;
+    src.connect(bp).connect(g).connect(ctx.destination);
+    src.start();
+  } catch (e) { /* 无声也无所谓 */ }
+}
+
+async function turnTo(i) {
+  const last = book ? book.pages.length - 1 : 0;
+  const target = Math.max(0, Math.min(i, last));
+  if (!book || !book.pages.length || target === pageIdx) { goPage(target); return; }
+  if (flipBusy) return;
+  flipBusy = true;
+  const dir = target > pageIdx ? "fwd" : "back";
+  const leaf = $("leaf"), sweep = $("sweep");
+  const sheet = dir === "fwd" ? book.pages[pageIdx] : book.pages[target];
+  leaf.style.backgroundImage = sheet && sheet.image_path ? `url("${sheet.image_path}")` : "";
+  leaf.classList.remove("fwd", "back", "run", "fade");
+  sweep.classList.remove("run");
+  void leaf.offsetWidth;                       // 强制重排，动画从头播
+  leaf.classList.add(dir, "run");
+  sweep.classList.add("run");
+  flipSound();
+  owl.walkTo(
+    document.querySelector(".stage-card").getBoundingClientRect().right + 8,
+    window.innerHeight - owl.el.offsetHeight - 16, false);
+  setTimeout(() => goPage(target), 190);       // 翻到一半时换内容
+  setTimeout(() => {
+    leaf.classList.remove("run");
+    leaf.classList.add("fade");
+    setTimeout(() => leaf.classList.remove("fade"), 300);
+  }, 620);
+  setTimeout(() => { flipBusy = false; }, 660);
+}
+
 function goPage(i) {
   if (!book || !book.pages.length) return;
   pageIdx = Math.max(0, Math.min(i, book.pages.length - 1));
@@ -407,12 +534,12 @@ function goPage(i) {
   loadGuide(p);
 }
 
-$("btn-prev").onclick = () => goPage(pageIdx - 1);
-$("btn-next").onclick = () => goPage(pageIdx + 1);
+$("btn-prev").onclick = () => turnTo(pageIdx - 1);
+$("btn-next").onclick = () => turnTo(pageIdx + 1);
 document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-  if (e.key === "ArrowLeft") goPage(pageIdx - 1);
-  if (e.key === "ArrowRight") goPage(pageIdx + 1);
+  if (e.key === "ArrowLeft") turnTo(pageIdx - 1);
+  if (e.key === "ArrowRight") turnTo(pageIdx + 1);
 });
 
 /* ---------------- 朗读 ---------------- */
@@ -438,7 +565,7 @@ function toggleRead() {
     if (pageIdx < book.pages.length - 1) {
       owl.say("读完啦，翻到下一页？", {
         mood: "happy", ttl: 6000,
-        chips: [{ label: "翻页", action: () => goPage(pageIdx + 1) }],
+        chips: [{ label: "翻页", action: () => turnTo(pageIdx + 1) }],
       });
     }
   };
@@ -472,7 +599,7 @@ async function loadGuide(p) {
       owl.say("这是最后一页啦！要不要考考你记住了多少？", {
         mood: "happy", ttl: 9000,
         chips: [{ label: "来吧", action: () => { openChat(true); startQuiz(); } },
-                { label: "再读一遍", action: () => goPage(0) }],
+                { label: "再读一遍", action: () => turnTo(0) }],
       });
     } else {
       owl.say(q, {
@@ -521,6 +648,7 @@ let lastAudioPath = "";
 function openDrawer(drawerId, maskId, on) {
   $(drawerId).classList.toggle("on", on);
   $(maskId).classList.toggle("on", on);
+  owl.setState(on ? "peek" : "idle");        // 咕咕从抽屉边上探个头
 }
 function openChat(on) { openDrawer("chat-drawer", "chat-mask", on); }
 function openHistory(on) {
@@ -611,7 +739,7 @@ async function askQuestion(text) {
             `<button class="src" data-page="${s.page_no}">第${s.page_no}页</button>`).join("");
           $("qa-sources").querySelectorAll(".src").forEach(el => el.onclick = () => {
             const idx = book.pages.findIndex(p => p.page_no === +el.dataset.page);
-            if (idx >= 0) goPage(idx);
+            if (idx >= 0) turnTo(idx);
           });
         } else if (evt.stage === "done") {
           lastAudioPath = "";
@@ -627,7 +755,7 @@ async function askQuestion(text) {
           label: `跳到第 ${firstPage} 页`,
           action: () => {
             const idx = book.pages.findIndex(p => p.page_no === firstPage);
-            if (idx >= 0) goPage(idx);
+            if (idx >= 0) turnTo(idx);
           },
         }] : [],
       });
@@ -650,11 +778,13 @@ function toggleTapMode() {
   owl.setBtnOn("tap", tapMode);
   owl.pin(tapMode);
   if (tapMode) {
+    owl.setState("pointing");
     owl.say("好，点画面上任何一个地方，我告诉你它是什么！", {
       mood: "listen", sticky: true,
       chips: [{ label: "不想玩了", action: () => toggleTapMode() }],
     });
   } else {
+    owl.setState("idle");
     owl.say("好呀，那我们继续读书。", { ttl: 4000 });
   }
 }
@@ -753,11 +883,12 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
         mic.textContent = "🎤";
         mic.classList.remove("on");
         recording = false;
+        owl.setState("idle");
         askQuestion();          // 说完直接问，端到端延迟最低
       }
     };
-    rec.onerror = () => { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; };
-    rec.onend = () => { if (recording) { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; } };
+    rec.onerror = () => { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; owl.setState("idle"); };
+    rec.onend = () => { if (recording) { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; owl.setState("idle"); } };
   }
 
   /* 兜底：浏览器没有原生识别时，录音 5 秒交给后端 /api/asr */
@@ -772,6 +903,7 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
         recording = false;
         mic.textContent = "…识别中";
         mic.classList.remove("on");
+        owl.setState("think");
         stream.getTracks().forEach(t => t.stop());
         try {
           const blob = new Blob(mrChunks, { type: mr.mimeType || "audio/webm" });
@@ -789,11 +921,13 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
         } catch (e) {
           mic.textContent = "🎤";
         }
+        owl.setState("idle");
       };
       mr.start();
       recording = true;
       mic.textContent = "● 听";
       mic.classList.add("on");
+      owl.setState("listen");   // 咕咕竖起耳朵听
       setTimeout(() => { if (mr && mr.state !== "inactive") mr.stop(); }, 5000);
     } catch (e) {
       mic.textContent = "没麦克风权限";

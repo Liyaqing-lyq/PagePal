@@ -1,0 +1,26 @@
+{
+  "_说明": "把本文件重命名为 manifest.json 并与帧图一起放在本目录，咕咕自动切换为帧动画；删掉 manifest.json 则回退到单图+程序化动作。文件名可自定，键必须是 9 态之一。",
+  "fps": {
+    "idle": 6,
+    "listen": 8,
+    "think": 6,
+    "speak": 10,
+    "happy": 10,
+    "confused": 6,
+    "sleepy": 4,
+    "pointing": 8,
+    "peek": 6
+  },
+  "once": ["happy", "confused"],
+  "states": {
+    "idle": ["idle_1.png", "idle_2.png", "idle_3.png"],
+    "listen": ["listen_1.png", "listen_2.png"],
+    "think": ["think_1.png", "think_2.png", "think_3.png"],
+    "speak": ["speak_1.png", "speak_2.png"],
+    "happy": ["happy_1.png", "happy_2.png", "happy_3.png", "happy_4.png"],
+    "confused": ["confused_1.png", "confused_2.png"],
+    "sleepy": ["sleepy_1.png", "sleepy_2.png"],
+    "pointing": ["pointing_1.png", "pointing_2.png"],
+    "peek": ["peek_1.png", "peek_2.png"]
+  }
+}

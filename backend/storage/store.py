@@ -50,6 +50,17 @@ class Store:
         path.write_text(json.dumps({"voices": voices}, ensure_ascii=False, indent=2),
                         encoding="utf-8")
 
+    def remove_voice(self, uri: str) -> bool:
+        """按 uri 删除一个注册音色，删除成功返回 True。"""
+        path = self.data_dir / "voices.json"
+        voices = self.voices()
+        keep = [v for v in voices if v.get("uri") != uri]
+        if len(keep) == len(voices):
+            return False
+        path.write_text(json.dumps({"voices": keep}, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
+        return True
+
     # ---------- 结构化产物 ----------
     def load_structured(self, book_id: str) -> dict:
         out = config.OUTPUT_DIR / book_id

@@ -267,6 +267,39 @@
   .parent-meta { font-size: 14px; color: var(--sub); line-height: 1.8; }
   .parent-tip { font-size: 13px; color: var(--sub); }
 
+  /* 声音小屋：亲子声线克隆 */
+  .voice-box {
+    border: 2px dashed #dcc79c; border-radius: 18px; padding: 14px 16px;
+    background: #fdf6e6; background-image: var(--paper);
+  }
+  .voice-box h4 { font-size: 16px; margin-bottom: 4px; }
+  .voice-box .v-sub { font-size: 13px; color: var(--sub); line-height: 1.6; margin-bottom: 10px; }
+  .v-row { display: flex; gap: 8px; margin-top: 8px; }
+  .v-row input {
+    flex: 1; border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px;
+    background: #fffefb; font-size: 15px;
+  }
+  #v-rec { flex: 1; font-weight: 700; }
+  #v-rec.on { background: #ffe8e8; border-color: #ff9b9b; color: #d33; }
+  .v-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .v-item {
+    display: flex; align-items: center; gap: 8px; font-size: 15px;
+    border: 2px solid var(--line); border-radius: 14px; padding: 9px 12px; background: #fffdf8;
+  }
+  .v-item.using { border-color: var(--accent); background: var(--accent-soft); }
+  .v-item .v-name { font-weight: 700; }
+  .v-item .v-date { font-size: 12px; color: var(--sub); }
+  .v-item .v-use {
+    margin-left: auto; font-size: 13px; font-weight: 700; padding: 5px 12px; border-radius: 999px;
+  }
+  .v-item.using .v-use { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .v-item .v-del, .v-item .v-play {
+    border: none; background: transparent; cursor: pointer; font-size: 15px; padding: 4px 6px;
+  }
+  .v-item .v-del:hover { color: var(--bad); }
+  .v-empty { font-size: 13.5px; color: var(--sub); text-align: center; padding: 8px 0; }
+  #v-status { font-size: 13.5px; color: var(--accent-deep); margin-top: 8px; min-height: 18px; }
+
   @media (max-width: 1080px) {
     body { padding: 12px 14px 140px; }
     header h1 { font-size: 20px; }
@@ -331,10 +364,26 @@
     <button id="parent-close" title="关闭">×</button>
   </div>
   <div class="chat-body parent-body">
-    <a class="parent-link" href="/voice_register.html">用自己的声音给咕咕配音</a>
-    <button class="parent-link" id="parent-hist">看对话记录</button>
+    <div class="voice-box">
+      <h4>🎙️ 给咕咕换个声音</h4>
+      <div class="v-sub">连续说 10 秒左右的话（比如介绍今天吃了什么），咕咕就能用这个声音讲整本书。要安静环境、正常语速、中间别停太久——说得越满，学得越像。</div>
+      <div class="v-row">
+        <button id="v-rec">🎙️ 点击开始录音（10 秒）</button>
+        <button id="v-file-btn" title="用现成的录音文件">📁</button>
+        <input type="file" id="v-file" accept="audio/*" style="display:none">
+      </div>
+      <div class="v-row">
+        <input id="v-name" placeholder="这个声音叫什么（如：妈妈）" maxlength="12">
+        <button class="primary" id="v-register">注册</button>
+      </div>
+      <div id="v-status"></div>
+      <div class="v-list" id="v-list"><div class="v-empty">还没有注册过声音。</div></div>
+      <div class="v-row">
+        <button id="v-reset" style="flex:1">恢复咕咕原声</button>
+      </div>
+    </div>
     <div class="parent-meta" id="stage-meta"></div>
-    <div class="parent-tip">上面的入口建议由家长操作；孩子的提问与回答保存在本机。</div>
+    <div class="parent-tip">声音样本只存放在本机，用于生成朗读；孩子的提问与回答也保存在本机。</div>
   </div>
 </aside>
 
@@ -543,21 +592,9 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------------- 朗读 ---------------- */
-function toggleRead() {
-  const p = book && book.pages[pageIdx];
-  if (reading) {
-    pageAudio.pause();
-    reading = false;
-    owl.mood(null);
-    owl.setBtnOn("read", false);
-    return;
-  }
-  if (!p || !p.audio) {
-    owl.say("这一页还没录好声音，先看看画面吧。", { mood: "think" });
-    return;
-  }
+function startReading(audio, label) {
   pageAudio.pause();
-  pageAudio = new Audio(p.audio);
+  pageAudio = audio;
   pageAudio.onended = () => {
     reading = false;
     owl.mood(null);
@@ -569,12 +606,52 @@ function toggleRead() {
       });
     }
   };
-  pageAudio.play().then(() => {
+  return audio.play().then(() => {
     reading = true;
     owl.mood("speak");
     owl.setBtnOn("read", true);
-    owl.say("我读你听～", { ttl: 3000 });
-  }).catch(() => owl.say("声音放不出来，看看音量键？", { mood: "confused" }));
+    owl.say(label || "我读你听～", { ttl: 3000 });
+  });
+}
+
+async function toggleRead() {
+  const p = book && book.pages[pageIdx];
+  if (reading) {
+    pageAudio.pause();
+    reading = false;
+    owl.mood(null);
+    owl.setBtnOn("read", false);
+    return;
+  }
+  if (!p) return;
+  /* 家长注册过音色：用这个声音现读这一页（亲子声线克隆） */
+  const mine = myVoice();
+  if (mine.uri) {
+    const text = (p.text || p.ocr_text || p.scene || "").trim();
+    if (!text) {
+      owl.say("这一页还没有字，念不了呢。", { mood: "think" });
+      return;
+    }
+    owl.say(`我用${mine.name || "你的"}声音来讲～`, { mood: "think", ttl: 5000 });
+    try {
+      const r = await fetch("/api/tts", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voice: mine.uri })
+      });
+      if (r.ok) {
+        const blob = await r.blob();
+        await startReading(new Audio(URL.createObjectURL(blob)));
+        return;
+      }
+    } catch (e) { /* 落回默认声音 */ }
+    owl.say("换声音没成功，先用咕咕原来的声音哦。", { mood: "confused", ttl: 4500 });
+  }
+  if (!p.audio) {
+    owl.say("这一页还没录好声音，先看看画面吧。", { mood: "think" });
+    return;
+  }
+  startReading(new Audio(p.audio))
+    .catch(() => owl.say("声音放不出来，看看音量键？", { mood: "confused" }));
 }
 
 /* ---------------- 伴读提问 ---------------- */
@@ -655,7 +732,10 @@ function openHistory(on) {
   openDrawer("hist-drawer", "hist-mask", on);
   if (on) loadHistory();
 }
-function openParent(on) { openDrawer("parent-drawer", "parent-mask", on); }
+function openParent(on) {
+  openDrawer("parent-drawer", "parent-mask", on);
+  if (on) renderVoiceList();
+}
 
 async function loadHistory() {
   const list = $("hist-list");
@@ -693,7 +773,6 @@ $("hist-close").onclick = () => openHistory(false);
 $("hist-mask").onclick = () => openHistory(false);
 $("parent-close").onclick = () => openParent(false);
 $("parent-mask").onclick = () => openParent(false);
-$("parent-hist").onclick = () => { openParent(false); openHistory(true); };
 
 async function askQuestion(text) {
   if (qaStreaming) return;
@@ -953,6 +1032,170 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
     startMediaRecorder();
   });
 })();
+</script>
+<script>
+/* ================= 亲子声线小屋 =================
+   录音/上传 → 注册（克隆音色）→ 选用 → 朗读自动用这个声音。
+   选中音色存 localStorage，跨页面、跨会话都记得。 */
+const VOICE_KEY = "pagepal.owl.voice";
+const VOICE_NAME_KEY = "pagepal.owl.voice.name";
+
+function myVoice() {
+  try {
+    return { uri: localStorage.getItem(VOICE_KEY) || "",
+             name: localStorage.getItem(VOICE_NAME_KEY) || "" };
+  } catch (e) { return { uri: "", name: "" }; }
+}
+function setMyVoice(uri, name) {
+  try {
+    if (uri) {
+      localStorage.setItem(VOICE_KEY, uri);
+      localStorage.setItem(VOICE_NAME_KEY, name || "");
+    } else {
+      localStorage.removeItem(VOICE_KEY);
+      localStorage.removeItem(VOICE_NAME_KEY);
+    }
+  } catch (e) {}
+  renderVoiceList();
+}
+
+const vStatus = (t) => { document.getElementById("v-status").textContent = t || ""; };
+
+/* ---- 录音（10 秒自动停，可提前再点一下停） ---- */
+let vRec = null, vStream = null, vChunks = [], vBlob = null, vStopTimer = 0;
+
+function vRecUI(state, text) {
+  const b = document.getElementById("v-rec");
+  b.classList.toggle("on", state === "on");
+  b.textContent = text;
+}
+async function toggleVRec() {
+  const btn = document.getElementById("v-rec");
+  if (vRec && vRec.state === "recording") { vRec.stop(); return; }
+  try {
+    vStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    vStatus("拿不到麦克风权限，可以用 📁 上传一段录音。");
+    return;
+  }
+  vBlob = null; vChunks = [];
+  vRec = new MediaRecorder(vStream);
+  vRec.ondataavailable = (e) => { if (e.data.size) vChunks.push(e.data); };
+  vRec.onstop = () => {
+    clearInterval(vStopTimer);
+    vStream.getTracks().forEach(t => t.stop());
+    vBlob = new Blob(vChunks, { type: vRec.mimeType || "audio/webm" });
+    vRecUI("off", "🎙️ 重新录一段（10 秒）");
+    vStatus(`录好啦（${Math.round(vBlob.size / 16000)}KB）——起个名字，点"注册"。`);
+  };
+  vRec.start();
+  let left = 10;
+  vRecUI("on", `● 录音中… ${left}s（点一下提前结束）`);
+  vStopTimer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) { if (vRec && vRec.state !== "inactive") vRec.stop(); }
+    else vRecUI("on", `● 录音中… ${left}s（点一下提前结束）`);
+  }, 1000);
+}
+
+/* ---- 文件上传 ---- */
+document.getElementById("v-file-btn").onclick = () =>
+  document.getElementById("v-file").click();
+document.getElementById("v-file").onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  vBlob = f;
+  vStatus(`选好了「${f.name}」——起个名字，点"注册"。`);
+  e.target.value = "";
+};
+
+/* ---- 注册 ---- */
+document.getElementById("v-rec").onclick = toggleVRec;
+document.getElementById("v-register").onclick = async () => {
+  if (!vBlob) { vStatus("先录一段或选一个录音文件。"); return; }
+  const name = document.getElementById("v-name").value.trim() || "家长";
+  const btn = document.getElementById("v-register");
+  btn.disabled = true;
+  vStatus("正在学这个声音…（约 10-20 秒）");
+  owl.setState("think");
+  try {
+    const fd = new FormData();
+    fd.append("file", vBlob, "voice.webm");
+    fd.append("name", name);
+    const r = await fetch("/api/voice/register", { method: "POST", body: fd });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "注册失败");
+    const d = await r.json();
+    setMyVoice(d.uri, name);
+    vStatus(`学会了！现在朗读就会用「${name}」的声音。`);
+    owl.setState("happy");
+    owl.say(`我学会${name}的声音啦！点"朗读"试试～`, { mood: "happy", ttl: 7000 });
+  } catch (e) {
+    vStatus("没学会：" + e.message + "（换一段更清晰、安静环境的录音试试）");
+    owl.say("呜，这个声音我学不会…再录一次？", { mood: "confused", ttl: 6000 });
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+/* ---- 恢复默认 ---- */
+document.getElementById("v-reset").onclick = () => {
+  setMyVoice("", "");
+  vStatus("已恢复咕咕原声。");
+  owl.say("我还是原来的我～", { mood: "happy", ttl: 3000 });
+};
+
+/* ---- 音色列表 ---- */
+async function renderVoiceList() {
+  const box = document.getElementById("v-list");
+  if (!box) return;
+  const mine = myVoice();
+  try {
+    const d = await (await fetch("/api/voice/list")).json();
+    const voices = d.voices || [];
+    if (!voices.length) {
+      box.innerHTML = '<div class="v-empty">还没有注册过声音。</div>';
+      return;
+    }
+    box.innerHTML = voices.map(v => `
+      <div class="v-item ${v.uri === mine.uri ? "using" : ""}" data-uri="${escapeAttr(v.uri)}" data-name="${escapeAttr(v.name || "")}">
+        <span class="v-name">${escapeHtml(v.name || "家长")}</span>
+        <span class="v-date">${escapeHtml((v.created_at || "").slice(5, 16))}</span>
+        <button class="v-play" title="试听">▶</button>
+        <button class="v-use">${v.uri === mine.uri ? "使用中" : "用它讲"}</button>
+        <button class="v-del" title="删除">✕</button>
+      </div>`).join("");
+    box.querySelectorAll(".v-item").forEach(item => {
+      const uri = item.dataset.uri, name = item.dataset.name;
+      item.querySelector(".v-play").onclick = async () => {
+        vStatus("试听中…");
+        try {
+          const r = await fetch("/api/tts", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: "你好呀，我是咕咕，以后就用这个声音讲故事啦。", voice: uri })
+          });
+          if (!r.ok) throw new Error();
+          new Audio(URL.createObjectURL(await r.blob())).play();
+          vStatus("");
+        } catch (e) { vStatus("试听失败，稍后再试。"); }
+      };
+      item.querySelector(".v-use").onclick = () => {
+        setMyVoice(uri, name);
+        vStatus(`已切换：朗读会用「${name}」的声音。`);
+        owl.say(`${name}的声音来啦！点"朗读"听听看。`, { mood: "happy", ttl: 6000 });
+      };
+      item.querySelector(".v-del").onclick = async () => {
+        await fetch("/api/voice/delete", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uri })
+        });
+        if (mine.uri === uri) setMyVoice("", "");
+        renderVoiceList();
+      };
+    });
+  } catch (e) {
+    box.innerHTML = '<div class="v-empty">声音列表加载失败。</div>';
+  }
+}
 </script>
 <style>
   #qa-mic { padding: 9px 13px; border-radius: 14px; }

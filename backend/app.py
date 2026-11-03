@@ -538,12 +538,23 @@ async def voice_register(file: UploadFile = File(...), name: str = "家长",
         shutil.copyfileobj(file.file, f)
 
     from backend.services.voice_client import SiliconFlowTTS
+    # 平台的 customName 只认 ASCII，内部用随机 ID，显示名存在本地记录里
+    internal_name = "pp_" + uuid.uuid4().hex[:10]
+    # 克隆质量的关键：转写必须与音频内容一致。没传就现场 ASR 一份。
+    if not transcript.strip():
+        try:
+            from backend.services.asr_client import create_asr
+            _asr = create_asr(config.asr_url, config.asr_api_key,
+                              getattr(config, "asr_model", ""))
+            transcript = (_asr.transcribe(str(src)) or "")[:300]
+        except Exception:
+            transcript = ""
     uri = SiliconFlowTTS.upload_voice(config.tts_api_key, str(src),
-                                      name[:20] or "家长", transcript)
+                                      internal_name, transcript)
     if not uri:
         raise HTTPException(502, "音色注册失败，请更换一段更清晰的录音")
     from datetime import datetime
-    record = {"name": name, "uri": uri, "sample": str(src),
+    record = {"name": name[:12] or "家长", "uri": uri, "sample": str(src),
               "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     store.add_voice(record)
     return record
@@ -554,9 +565,19 @@ def voice_list():
     return {"voices": store.voices()}
 
 
+@app.post("/api/voice/delete")
+def voice_delete(body: dict):
+    """删除一个已注册音色（-uri 精确匹配）。"""
+    uri = (body.get("uri") or "").strip()
+    if not uri:
+        raise HTTPException(400, "缺少 uri")
+    return {"ok": store.remove_voice(uri)}
+
+
 @app.post("/api/tts")
 def tts(body: dict):
-    """单句合成（供前端试听/热链路用）：优先云端端点，失败退 edge-tts。"""
+    """单句合成（供前端试听/热链路用）：优先云端端点，失败退 edge-tts。
+    body.voice 传注册音色的 uri 时，用该音色合成（亲子声线）。"""
     from backend.services.voice_client import create_tts_generator, voice_for_role
     from backend.agents.generation.voice import _edge_tts
     from backend.services.text_clean import speakable, is_speakable
@@ -565,13 +586,15 @@ def tts(body: dict):
         raise HTTPException(400, "文本不可朗读")
     out = config.OUTPUT_DIR / "tts_cache" / f"{uuid.uuid4().hex[:10]}.wav"
     out.parent.mkdir(parents=True, exist_ok=True)
+    custom_voice = (body.get("voice") or "").strip()
     ok = False
     if _endpoint_ready(config.tts_api_url):
         gen = create_tts_generator(config.tts_api_url, config.tts_api_key,
                                    config.tts_model)
         if gen is not None:
             try:
-                ok = bool(gen.with_voice(voice_for_role(body.get("role", "narrator")))
+                voice = custom_voice or voice_for_role(body.get("role", "narrator"))
+                ok = bool(gen.with_voice(voice)
                           .infer_text(text, output_file=str(out),
                                       emotion=body.get("emotion", "")))
             except Exception:

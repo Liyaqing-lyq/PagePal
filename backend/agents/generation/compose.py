@@ -123,11 +123,14 @@ def _wav_duration(path) -> float:
 
 
 def _concat_xfade(files: List, durs: List[float], target: Path,
-                  fade: float = 0.6) -> bool:
+                  fade: float = 0.6, audio_fade: float = 0.3) -> bool:
     """用 xfade + acrossfade 把各页交叉淡化成一整条片。
 
     offset_i = 前 i 段总时长 - i * fade，即每一段提前 fade 秒开始接班，
     于是"上一页的最后一帧"与"下一页的第一帧"在时间轴上重叠过渡。
+
+    音频用比画面更短的 audio_fade：画面叠 0.6s 好看，但声音叠太久会把
+    上一页最后一个字"吞掉"，听感就是"话没说完"。
     """
     if len(files) < 2 or len(files) != len(durs):
         return False
@@ -144,7 +147,7 @@ def _concat_xfade(files: List, durs: List[float], target: Path,
         nv, na = f"[v{i}]", f"[a{i}]"
         parts.append(f"{v}[{i}:v]xfade=transition=fade:duration={fade}:"
                      f"offset={offset:.3f}{nv}")
-        parts.append(f"{a}[{i}:a]acrossfade=d={fade}:c1=tri:c2=tri{na}")
+        parts.append(f"{a}[{i}:a]acrossfade=d={audio_fade}:c1=tri:c2=tri{na}")
         v, a = nv, na
 
     cmd += ["-filter_complex", ";".join(parts),

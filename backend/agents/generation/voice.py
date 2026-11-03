@@ -26,10 +26,47 @@ EMOTION_PROMPT = {
 # 情绪 → 语速：叠在全局语速之上（情绪只能通过参数表达，不能写进朗读文本）
 EMOTION_SPEED = {"excited": 1.08, "happy": 1.05, "sad": 0.92, "gentle": 0.96}
 
+# 片段之间的"呼吸"：无缝拼接会让每句尾音被下一句吞掉，听感像"话没说完"。
+SEG_GAP = 0.30      # 旁白小段之间
+LINE_GAP = 0.45     # 台词之后（角色说话要留停顿，孩子才跟得上）
+SFX_SECONDS = 1.2   # 音效别太长，插在句子中间会打断朗读节奏
+
 
 def _speed_for(emotion_key: str = "") -> float:
     base = getattr(config, "tts_speed", 1.15) or 1.0
     return round(base * EMOTION_SPEED.get(emotion_key, 1.0), 3)
+
+
+def _tail_fade(path: Path, ms: int = 120) -> Path:
+    """给片段尾部加一段线性淡出。
+
+    CosyVoice 的结尾常常是"还在响就 abrupt 收"，接上静音后听感就是
+    最后一个字被切掉（用户说的"说不完话"）。120ms 淡出足够自然收尾，
+    再长就要吃掉最后一个字的韵母了。
+    """
+    import array
+    import wave
+    try:
+        with wave.open(str(path), "rb") as w:
+            ch, width, rate = (w.getnchannels(), w.getsampwidth(),
+                               w.getframerate())
+            raw = w.readframes(w.getnframes())
+        if width != 2 or not raw:
+            return path
+        a = array.array("h")
+        a.frombytes(raw)
+        n = min(int(rate * ms / 1000) * ch, len(a))
+        for i in range(n):                      # 最后 n 个样本线性衰减到 0
+            j = len(a) - n + i
+            a[j] = int(a[j] * (n - i) / n)
+        with wave.open(str(path), "wb") as w:
+            w.setnchannels(ch)
+            w.setsampwidth(width)
+            w.setframerate(rate)
+            w.writeframes(a.tobytes())
+    except Exception:
+        pass
+    return path
 
 
 def _emotion_text(text: str, emotion_key: str) -> str:
@@ -138,32 +175,140 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
     if narrator_voice:
         voice_map["narrator"] = narrator_voice
 
-    clips = []
-    for idx, (text, is_sfx) in enumerate(_split_sfx(shot.get("narration", ""))):
-        clips.append(_render_narration(text, is_sfx, idx, audio_dir,
-                                       narrator_voice=narrator_voice))
-
-    for line in shot.get("lines", []):
-        role = line.get("role", "narrator")
-        spoken_text = speakable(line.get("text", ""))
-        if not is_speakable(spoken_text):
-            continue  # 读不出来的台词宁可跳过，也不让合成念出杂音
-        out = audio_dir / f"line_{len(clips):02d}.wav"
-        spoken = False
-        if _tts_ready():
-            emotion_key = line.get("emotion", "")
-            spoken = _cloud_tts(_emotion_text(spoken_text, emotion_key), out, role,
-                                emotion=emotion_key,
-                                speed=_speed_for(emotion_key),
-                                narrator_voice=narrator_voice)
-        if not spoken:
-            spoken = _edge_tts(spoken_text, out,
-                              EDGE_VOICE_MAP.get(role, EDGE_VOICE_MAP["default"]))
-        if spoken:
-            clips.append(out)
+    # 台词与旁白分工：复述旁白的台词顶替原句、留在原位，别把一句念两遍
+    # （用户反馈的"第一页说的东西不对"就是旁白+台词把同一句说了两次，顺序还反了）。
+    seq = _plan_track(shot.get("narration", ""), shot.get("lines", []))
+    clips = []          # [(wav, 后面要留的静音秒数)]
+    for idx, (kind, payload) in enumerate(seq):
+        if kind == "line":
+            clip = _render_line(payload, idx, audio_dir, narrator_voice=narrator_voice)
+            gap = LINE_GAP
+        else:
+            is_sfx = kind == "sfx"
+            clip = _render_narration(payload, is_sfx, idx, audio_dir,
+                                     narrator_voice=narrator_voice)
+            gap = 0.05 if is_sfx else SEG_GAP
+        if clip:
+            clips.append((clip, gap))
 
     merged = _concat_wavs(clips, audio_dir / f"p{shot.get('page_no', 0):03d}.wav")
     return merged
+
+
+def _render_line(line: Dict, idx: int, audio_dir: Path,
+                 narrator_voice: Optional[str] = None):
+    """一句角色台词 -> wav。合成失败返回 None（不占位，免得插一段静音）。"""
+    role = line.get("role", "narrator")
+    spoken_text = line.get("text", "")
+    out = audio_dir / f"line_{idx:02d}.wav"
+    if _tts_ready():
+        emotion_key = line.get("emotion", "")
+        if _cloud_tts(_emotion_text(spoken_text, emotion_key), out, role,
+                      emotion=emotion_key,
+                      speed=_speed_for(emotion_key),
+                      narrator_voice=narrator_voice):
+            return _tail_fade(out)
+    if _edge_tts(spoken_text, out,
+                 EDGE_VOICE_MAP.get(role, EDGE_VOICE_MAP["default"])):
+        return _tail_fade(out)
+    return None
+
+
+_CLAUSE = re.compile(r"[^。！？；!?，,、]+[。！？；!?，,、]?")
+_END = re.compile(r"[。！？；!?]\s*$")
+
+
+def _clauses(text: str) -> list:
+    """按标点切分句；"夜里，"这种没说完的短头粘到下一句，避免摘除后留下半截话。"""
+    merged = []
+    for c in (x for x in _CLAUSE.findall(text or "") if x.strip()):
+        if merged and not _END.search(merged[-1]) and _zh_len(merged[-1]) < 5:
+            merged[-1] += c
+        else:
+            merged.append(c)
+    return merged
+
+
+def _strip_sfx(text: str) -> str:
+    """去掉 <SFX> 标签，只留可比对的字面内容。"""
+    return _SFX_RE.sub("", str(text or ""))
+
+
+def _zh_len(s: str) -> int:
+    return len(re.findall(r"[\u4e00-\u9fff]", s or ""))
+
+
+def _gram_overlap(base: str, line: str) -> float:
+    """line 的中文 2-gram 有多少出现在 base 里（短句比 difflib 更稳）。"""
+    grams = [line[i:i + 2] for i in range(len(line) - 1)]
+    grams = [g for g in grams if re.fullmatch(r"[\u4e00-\u9fff]{2}", g)]
+    if not grams:
+        return 0.0
+    return sum(1 for g in grams if g in base) / len(grams)
+
+
+def _rebuild(parts, dropped) -> str:
+    """按 dropped={(段号,句号)} 从旁白里摘掉分句，<SFX> 原样保留。"""
+    out = []
+    for pi, (t, is_sfx) in enumerate(parts):
+        if is_sfx:
+            out.append(f"<SFX>{t}</SFX>")
+            continue
+        cs = _clauses(t)
+        out.append("".join(c for ci, c in enumerate(cs) if (pi, ci) not in dropped))
+    return "".join(out)
+
+
+def _plan_track(narration: str, lines) -> list:
+    """排出这一页的音轨顺序：[(kind, payload)]，kind ∈ {narr, sfx, line}。
+
+    台词如果复述了旁白的某一句，就用台词**顶替那一句**（角色亲口说，比旁白
+    再念一遍自然），并保持它在旁白中的原始位置——否则"先念旁白再念台词"
+    会把剧情顺序讲反，听起来就是"说的东西不对"。
+    """
+    parts = _split_sfx(narration or "")
+    slots = [(pi, ci, c) for pi, (t, is_sfx) in enumerate(parts) if not is_sfx
+             for ci, c in enumerate(_clauses(t))]
+    taken, rest = {}, []
+    for line in lines or []:
+        text = speakable(line.get("text", ""))
+        if not is_speakable(text):
+            continue
+        best, bidx = 0.0, None
+        for s in slots:
+            if s[:2] in taken:
+                continue
+            r = _gram_overlap(s[2], text)
+            if r > best:
+                best, bidx = r, s[:2]
+        item = {**line, "text": text}
+        if bidx and best >= 0.5:
+            taken[bidx] = item
+            print(f"[voice] 台词顶替旁白：{text}")
+        else:
+            rest.append(item)
+
+    seq = []
+    for pi, (t, is_sfx) in enumerate(parts):
+        if is_sfx:
+            seq.append(("sfx", t))
+            continue
+        for ci, c in enumerate(_clauses(t)):
+            hit = taken.get((pi, ci))
+            seq.append(("line", hit) if hit else ("narr", c))
+    seq += [("line", l) for l in rest]
+    return _compact(seq)
+
+
+def _compact(seq) -> list:
+    """把相邻的旁白分句并成一段，减少 TTS 请求数（也更像一口气读完）。"""
+    out = []
+    for kind, payload in seq:
+        if kind == "narr" and out and out[-1][0] == "narr":
+            out[-1] = ("narr", out[-1][1] + payload)
+        else:
+            out.append((kind, payload))
+    return out
 
 
 def _cloud_tts(text: str, out: Path, role: str = "narrator", emotion: str = "",
@@ -198,14 +343,14 @@ def _render_narration(text: str, is_sfx: bool, idx: int, audio_dir: Path,
     out = audio_dir / f"seg_{idx:02d}.wav"
     if is_sfx:
         try:
-            path = _get_sfx().generate(prompt=f"音效：{text}", duration=2,
+            path = _get_sfx().generate(prompt=f"音效：{text}", duration=SFX_SECONDS,
                                        output_file=str(out))
             if path:
                 return Path(path)
         except Exception:
             pass
         # 音效服务不可用时本地合成一段氛围音，而不是留静音
-        if synthesize_ambient(text, 2, str(out)):
+        if synthesize_ambient(text, SFX_SECONDS, str(out)):
             return out
         return _silence(out)
     clean = speakable(text)
@@ -214,9 +359,9 @@ def _render_narration(text: str, is_sfx: bool, idx: int, audio_dir: Path,
     if _tts_ready():
         if _cloud_tts(clean, out, role="narrator", speed=_speed_for(),
                       narrator_voice=narrator_voice):
-            return out
+            return _tail_fade(out)
     if _edge_tts(clean, out):
-        return out
+        return _tail_fade(out)
     return _silence(out)
 
 
@@ -232,17 +377,26 @@ def _silence(out: Path, seconds: float = 0.6) -> Path:
     return out
 
 
+def _silence_bytes(seconds: float, params) -> bytes:
+    ch, width, rate = params
+    return b"\x00" * int(rate * seconds) * width * ch
+
+
 def _concat_wavs(clips, target: Path) -> Path:
+    """按序拼接；clips 元素可以是 path，也可以是 (path, 后面补的静音秒数)。"""
     import wave
     data = []
     params = None
-    for c in clips:
-        if not c or not Path(c).exists():
+    for item in clips:
+        path, gap = (item if isinstance(item, tuple) else (item, 0.0))
+        if not path or not Path(path).exists():
             continue
-        with wave.open(str(c), "rb") as w:
+        with wave.open(str(path), "rb") as w:
             if params is None:
                 params = (w.getnchannels(), w.getsampwidth(), w.getframerate())
             data.append(w.readframes(w.getnframes()))
+        if gap > 0 and params:
+            data.append(_silence_bytes(gap, params))
     if params is None:
         return _silence(target, 1.0)
     with wave.open(str(target), "wb") as w:

@@ -173,6 +173,9 @@ git push origin main
 14. **ffmpeg** 用 `imageio_ffmpeg.get_ffmpeg_exe()`，不要依赖系统 PATH。
 15. **情绪绝不能拼进 TTS 文本**（11-03 修复，用户报"念出'用温柔安抚的语气说'"）：硅基流动 `/v1/audio/speech` 没有 instruct 字段，早期把 `用{emotion}的语气说：{text}` 拼进 `input` 会被**原样朗读**（还二次套娃成"用温柔安抚的语气的语气说"）。现在情绪只走**参数通道**：音色 + 语速（`EMOTION_SPEED`）+ 句末韵律标点（`voice._emotion_text`）；只有 `TTS_EMOTION_INSTRUCT=1` 时才允许拼指令。`text_clean` 另加了"用X语气说："的剥离规则做双保险。回归用例见 `tests/test_tts_emotion.py`。
 16. **音频产物有孤儿文件**：`audio/` 下 `seg_*`、`line_*` 不分页会被下一页覆盖，重配音时目录里会留旧片段；`voice.render` 已在开头清理，排查音频问题时以 `p*.wav` 为准。
+17. **旁白与台词会互相复述**（11-03 修复，用户报"第一页说的东西不对"）：LLM 生成的台词常常把旁白换个说法再念一遍，加上"先旁白后台词"的拼接顺序，听感就是同一句说两遍、剧情顺序还反了。现在 `voice._plan_track` 先排整条音轨：台词复述了旁白某分句就**顶替那一句并留在原位**，不相关的台词追加末尾，`<SFX>` 位置保持不变。
+18. **无缝拼接会吞尾音**（用户报"句尾过短、像没说完"）：三个原因一起改——片段之间补静音（`SEG_GAP=0.3 / LINE_GAP=0.45`）、每个片段尾部 120ms 线性淡出（`_tail_fade`，CosyVoice 结尾是 abrupt 收）、页间 `acrossfade` 从 0.6s 降到 0.3s（`_concat_xfade(audio_fade)`，画面仍 0.6s 但不让声音叠太久）。语速 `TTS_SPEED` 1.15 → 1.05。
+19. **本地音效别太响太长**：`synthesize_ambient` 默认 `volume=0.32`、`SFX_SECONDS=1.2`，纯噪声盖住旁白会让人误以为读错；分镜提示词也限制"一页最多 1 个音效、只放句末"。
 
 ---
 

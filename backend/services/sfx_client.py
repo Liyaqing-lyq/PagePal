@@ -310,19 +310,25 @@ _DEFAULT_AMBIENT = "anoisesrc=d={d}:c=pink:a=0.18,lowpass=f=1200"
 
 
 def synthesize_ambient(prompt: str, duration: float, output_file: str,
-                       sample_rate: int = 16000) -> bool:
-    """用 ffmpeg 合成一段简易氛围音；关键词未命中时用柔和粉噪声。"""
+                       sample_rate: int = 16000, volume: float = 0.32) -> bool:
+    """用 ffmpeg 合成一段简易氛围音；关键词未命中时用柔和粉噪声。
+
+    volume 默认压到 0.32：本地合成的是纯噪声，音量一大就盖住旁白，
+    听起来像"沙沙声里说话"，孩子会以为读错了。
+    """
     import subprocess
     from backend.services.media import ffmpeg_exe, ffmpeg_available
     if not ffmpeg_available():
         return False
     d = max(0.6, min(float(duration or 2), 8.0))
+    v = max(0.05, min(float(volume or 0.32), 1.0))
     rule = _DEFAULT_AMBIENT
     for keys, filt in _AMBIENT_RULES:
         if any(k in prompt for k in keys):
             rule = filt
             break
-    af = (rule.format(d=d) + f",afade=t=in:st=0:d=0.25,"
+    af = (rule.format(d=d) + f",volume={v},"
+          f"afade=t=in:st=0:d=0.25,"
           f"afade=t=out:st={max(d - 0.35, 0.01):.2f}:d=0.35")
     cmd = [ffmpeg_exe(), "-y", "-f", "lavfi", "-i", af,
            "-ar", str(sample_rate), "-ac", "1", str(output_file)]

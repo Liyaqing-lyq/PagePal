@@ -60,8 +60,9 @@ image2video_model = _env("IMAGE2VIDEO_MODEL", "doubao-seedance-1.0-lite-i2v")
 tts_api_url = _env("TTS_API_URL")
 tts_api_key = _env("TTS_API_KEY", _env("LLM_API_KEY"))
 tts_model = _env("TTS_MODEL", "FunAudioLLM/CosyVoice2-0.5B")
-# 绘本朗读整体语速：画面只有 5 秒，旁白偏长时靠语速压缩观感
-tts_speed = float(_env("TTS_SPEED", "1.15"))
+# 绘本朗读整体语速：1.15 实测偏赶，句尾音节会被压短（"话没说完"），
+# 现在放慢到 1.05，长旁白靠"旁白字数上限"收敛，不靠加快语速。
+tts_speed = float(_env("TTS_SPEED", "1.05"))
 voice_clone_tts_api_url = _env("VOICE_CLONE_TTS_API_URL", _env("TTS_API_URL"))
 enroll_server_url = _env("ENROLL_SERVER_URL")
 

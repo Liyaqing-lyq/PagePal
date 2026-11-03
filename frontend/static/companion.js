@@ -284,15 +284,15 @@ const Companion = (function () {
       say(lines[petCount % lines.length], { mood: "happy", ttl: 2600 });
     }
 
-    /* ============ 任务栏 ============ */
+    /* ============ 任务栏（蜡笔手绘风图标：歪歪扭扭的描边线） ============ */
     const ICONS = {
-      read: '<svg viewBox="0 0 24 24"><path d="M4 5.5C6 4.2 8.5 4.2 11 5.8v12.4c-2.5-1.6-5-1.6-7-.3zM20 5.5c-2-1.3-4.5-1.3-7 .3v12.4c2.5-1.6 5-1.6 7-.3z"/></svg>',
-      ask: '<svg viewBox="0 0 24 24"><path d="M12 4c4.6 0 8 2.9 8 6.6 0 3.6-3.4 6.5-8 6.5-.9 0-1.8-.1-2.6-.3L5 19l1.2-3.2C4.8 14.6 4 12.8 4 10.6 4 6.9 7.4 4 12 4z"/><path d="M9.6 9.4c.2-1.2 1.2-2 2.5-2 1.4 0 2.5.9 2.5 2.2 0 1.6-2.4 1.8-2.4 3.2" fill="none" stroke-width="1.7"/><circle cx="12.1" cy="15.4" r=".9" stroke="none"/></svg>',
-      tap: '<svg viewBox="0 0 24 24"><path d="M10 4.5v8.2l-2.2-1.7c-.9-.7-2.1-.5-2.7.3-.5.7-.4 1.6.2 2.2l5 5.2c.6.6 1.4 1 2.3 1h3.6c1.6 0 2.8-1.3 2.8-2.8v-4.4c0-1.5-1.2-2.7-2.7-2.7h-2.1l.6-3.1c.2-1-.5-2-1.5-2.2-1-.2-1.9.4-2.1 1.4z"/></svg>',
-      quiz: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/></svg>',
-      hist: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2" fill="none" stroke-width="2"/><path d="M12 7.5V12l3.4 2.2" fill="none" stroke-width="2"/></svg>',
-      parent: '<svg viewBox="0 0 24 24"><path d="M7 10.5V8a5 5 0 0 1 10 0v2.5" fill="none" stroke-width="2.1"/><rect x="5.5" y="10.5" width="13" height="9" rx="2.4"/></svg>',
-      import: '<svg viewBox="0 0 24 24"><path d="M12 15.5V5.2M12 15.5l-3.6-3.6M12 15.5l3.6-3.6" fill="none" stroke-width="2.1"/><path d="M5 15.5v2.6c0 1 .8 1.9 1.9 1.9h10.2c1 0 1.9-.8 1.9-1.9v-2.6" fill="none" stroke-width="2.1"/></svg>',
+      read: '<svg viewBox="0 0 24 24"><path d="M4.6 5.7C6.4 4.4 8.6 4.5 10.8 6.1l.1 12.1c-2.3-1.5-4.7-1.5-6.7-.4zM19.5 5.5c-2-1.2-4.2-1.1-6.5.4l-.2 12.3c2.4-1.5 4.8-1.6 6.9-.4z"/></svg>',
+      ask: '<svg viewBox="0 0 24 24"><path d="M12 4.3c4.5-.2 7.8 2.6 7.9 6.2.1 3.5-3.2 6.4-7.8 6.4-.9 0-1.7-.1-2.5-.3L5 18.9l1.1-3C4.7 14.7 4.1 13 4.1 11 4.2 7.3 7.5 4.5 12 4.3z"/><path d="M9.8 9.3c.3-1.1 1.2-1.9 2.4-1.9 1.3 0 2.4.9 2.4 2.1 0 1.5-2.3 1.7-2.3 3.1" fill="none"/><circle cx="12.2" cy="15.3" r="1.1" fill="currentColor" stroke="none"/></svg>',
+      tap: '<svg viewBox="0 0 24 24"><path d="M10.2 4.6l.2 7.6-2-1.5c-.9-.6-2-.4-2.5.3-.5.7-.3 1.5.2 2.1l4.6 4.9c.6.6 1.3.9 2.2.9h3.4c1.5 0 2.6-1.2 2.6-2.7v-3.9c0-1.4-1.1-2.5-2.5-2.6l-2 .1.5-2.8c.2-1-.5-1.8-1.4-2-.9-.2-1.7.4-1.9 1.3z"/></svg>',
+      quiz: '<svg viewBox="0 0 24 24"><path d="M12 3.6l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 9.3l5.4-.8z"/></svg>',
+      hist: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none"/><path d="M12.1 7.6l-.1 4.5 3.3 2.1" fill="none"/></svg>',
+      parent: '<svg viewBox="0 0 24 24"><path d="M7.2 10.4V8.1c.1-2.7 2.2-4.7 4.8-4.6 2.6.1 4.6 2.2 4.6 4.8v2.1" fill="none"/><rect x="5.6" y="10.5" width="12.8" height="8.9" rx="2.6" fill="none"/></svg>',
+      import: '<svg viewBox="0 0 24 24"><path d="M12 4.4l.1 10.8M12.1 15.2l-3.4-3.4M12.1 15.2l3.5-3.4" fill="none"/><path d="M5.2 15.6v2.4c0 1.1.9 1.9 2 1.9h9.6c1.1 0 2-.8 2-1.9v-2.5" fill="none"/></svg>',
     };
     (cfg.actions || []).forEach(a => {
       const b = document.createElement("button");

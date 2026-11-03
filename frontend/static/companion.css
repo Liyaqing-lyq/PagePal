@@ -136,7 +136,12 @@
   transition: transform .15s, background .15s, color .15s;
   position: relative; overflow: hidden;
 }
-.owl-btn svg { width: 21px; height: 21px; fill: currentColor; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+/* 蜡笔手绘风图标：一律描边线，笔触圆头、略粗，像小朋友描的 */
+.owl-btn svg {
+  width: 21px; height: 21px;
+  fill: none; stroke: currentColor; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
 .owl-btn:hover { background: var(--owl-blue); color: #fff; transform: translateX(3px); }
 .owl-btn.on { background: var(--owl-blue-deep); color: #fff; }
 .owl-btn.holding::after {

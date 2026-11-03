@@ -22,6 +22,19 @@
     --line: #ead9bd;
     --paper: url("/static/assets/paper.png");
     --paper-dark: url("/static/assets/paper-dark.png");
+    --doodles: url("/static/assets/doodles.png");
+  }
+  /* 手绘涂鸦装饰层：星星爱心云朵铺满全页，很淡地垫在内容底下 */
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: var(--doodles) repeat; background-size: 1200px 1500px;
+    opacity: .5;
+  }
+  /* 细噪点：全页盖一层 feTurbulence 颗粒，纸的毛糙感 */
+  body::after {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: .05;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -61,20 +74,31 @@
     padding: 9px 16px; cursor: pointer; transition: all .18s;
   }
   button:hover { border-color: var(--accent); color: var(--accent-deep); }
+  /* 按下去：纸面轻微凹陷 */
+  button:active:not(:disabled) {
+    transform: translateY(1.5px) scale(.98);
+    box-shadow: inset 0 3px 8px rgba(120, 90, 40, .25);
+  }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover { background: var(--accent-deep); color: #fff; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   a { color: var(--sub); text-decoration: none; font-size: 14px; }
   a:hover { color: var(--accent-deep); }
 
-  /* ---------- 舞台（一页纸质书） ---------- */
+  /* ---------- 舞台（一页真实的纸：内阴影+双层外阴影+手撕不规则边） ---------- */
   .stage-card {
     max-width: 1020px; margin: 0 auto;
     background: var(--panel); background-image: var(--paper);
-    border: 2px solid var(--line);
-    border-radius: 22px; padding: 18px 20px 20px;
-    box-shadow: 0 3px 0 #e7d9bd, 0 18px 34px rgba(150, 110, 60, .14);
+    border: 2.5px solid var(--line); border-width: 2.5px 2px 3px 2px;
+    border-radius: 26px 20px 30px 22px / 22px 30px 20px 26px;
+    padding: 18px 20px 20px;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 252, 244, .9),
+      inset 0 -18px 30px rgba(150, 110, 60, .07),
+      0 2px 0 rgba(120, 90, 40, .12),
+      0 24px 40px -14px rgba(120, 90, 40, .26);
     position: relative;
+    transform: rotate(-.3deg);   /* 轻轻歪一点点，像随手放的 */
   }
   /* 书脊：左侧一条装订痕 */
   .stage-card::before {
@@ -91,11 +115,14 @@
       var(--accent) 0 26%, var(--sun) 26% 52%, var(--tan) 52% 76%, #a8c686 76% 100%);
   }
   .screen {
-    position: relative; background: #2d2620; border-radius: 18px;
+    position: relative; background: #2d2620; border-radius: 18px 14px 20px 15px;
     overflow: hidden; aspect-ratio: 16 / 9;
     perspective: 1600px;
     border: 3px solid #40342a;
-    box-shadow: inset 0 0 0 2px rgba(255, 250, 238, .08);
+    box-shadow:
+      inset 0 0 0 2px rgba(255, 250, 238, .08),
+      inset 0 12px 26px rgba(0, 0, 0, .32),
+      0 6px 16px -8px rgba(60, 40, 10, .38);
   }
   .screen video { width: 100%; height: 100%; display: block; object-fit: contain; }
   .screen.tapping { cursor: crosshair; }
@@ -151,21 +178,31 @@
     background: rgba(255, 253, 248, .94); font-size: 14px; font-weight: 700; cursor: pointer;
     transition: transform .15s, filter .15s;
   }
-  /* 每颗提示胶囊一颗糖色，像贴纸一样 */
+  /* 每颗提示胶囊一颗糖色，像贴纸一样；歪歪扭扭地贴 */
   .hint:nth-child(5n+1) { background: #e9f2fa; border-color: #bcd6ec; color: #3f79ab; }
   .hint:nth-child(5n+2) { background: #fdf3dc; border-color: #f0d49a; color: #8a5f1f; }
   .hint:nth-child(5n+3) { background: #fdeee6; border-color: #f2cdb4; color: #b06a3b; }
   .hint:nth-child(5n+4) { background: #eaf4ea; border-color: #bcdcbc; color: #4d7c50; }
   .hint:nth-child(5n+5) { background: #f3ecfa; border-color: #d8c6ee; color: #7a5ea6; }
-  .hint:hover { filter: brightness(.96); transform: translateY(-2px); }
+  .hint:nth-child(2n) { transform: rotate(-1.6deg); }
+  .hint:nth-child(2n+1) { transform: rotate(1.3deg); }
+  .hint:hover { filter: brightness(.96); transform: translateY(-2px) rotate(-2.5deg); }
+  .hint:active { transform: translateY(1px) scale(.94); filter: brightness(.93);
+                 box-shadow: inset 0 3px 6px rgba(120, 90, 40, .22); }
 
-  /* 旁白：手写便签纸 */
+  /* 旁白：手写便签纸，也歪一点点 */
   .caption {
     margin-top: 14px; position: relative;
     background: #fdf6e6; background-image: var(--paper);
-    border: 2px dashed #dcc79c; border-radius: 16px;
+    border: 2px dashed #dcc79c; border-width: 2px 1.5px 2.5px 2px;
+    border-radius: 18px 14px 20px 16px / 14px 20px 16px 18px;
     padding: 14px 20px 14px 52px; font-size: 20px; line-height: 1.8; min-height: 66px;
-    box-shadow: 0 2px 0 rgba(150, 110, 60, .07);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .8),
+      inset 0 -10px 18px rgba(150, 110, 60, .05),
+      0 2px 0 rgba(150, 110, 60, .08),
+      0 12px 20px -12px rgba(120, 90, 40, .22);
+    transform: rotate(.25deg);
   }
   .caption::before {
     content: "❝"; position: absolute; left: 16px; top: 8px;
@@ -182,6 +219,7 @@
   .controls .pager {
     font-size: 15.5px; color: #7a6547; min-width: 96px; text-align: center;
     background: var(--tan-soft); border: 1.5px solid #ecd9b4; border-radius: 999px; padding: 7px 10px;
+    transform: rotate(-1.2deg);
   }
   .dots { display: flex; gap: 7px; margin-top: 14px; flex-wrap: wrap; }
   .dots i {
@@ -192,11 +230,17 @@
     transition: background .2s, transform .15s;
     position: relative;
   }
+  /* 小纸片们东倒西歪地排着 */
+  .dots i:nth-child(2n) { transform: rotate(3deg); }
+  .dots i:nth-child(2n+1) { transform: rotate(-2.5deg); }
+  .dots i:nth-child(3n) { transform: rotate(1.5deg) translateY(-1px); }
   .dots i::after {
     content: ""; position: absolute; right: 4px; top: 50%; width: 5px; height: 5px;
     border-radius: 50%; background: #d8c294; transform: translateY(-50%);
   }
-  .dots i:hover { transform: translateY(-2px); }
+  .dots i:hover { transform: translateY(-2px) rotate(-1deg); }
+  .dots i:active { transform: translateY(1px) scale(.9);
+                   box-shadow: inset 0 3px 5px rgba(120, 90, 40, .28); }
   .dots i.on {
     background: var(--sun); border-color: #e3a93c;
     box-shadow: 0 2px 0 #d99f2e;
@@ -212,9 +256,13 @@
   .drawer {
     position: fixed; top: 0; right: 0; height: 100vh; width: min(410px, 94vw);
     background: var(--panel); background-image: var(--paper);
-    border-left: 2px solid var(--line); z-index: 41;
+    border-left: 2.5px solid var(--line); z-index: 41;
     transform: translateX(100%); transition: transform .22s ease;
-    display: flex; flex-direction: column; box-shadow: -10px 0 26px rgba(120, 90, 40, .10);
+    display: flex; flex-direction: column;
+    box-shadow:
+      inset 16px 0 24px -20px rgba(120, 90, 40, .3),
+      -6px 0 0 rgba(120, 90, 40, .05),
+      -22px 0 46px -18px rgba(120, 90, 40, .3);
   }
   .drawer.on { transform: translateX(0); }
   .drawer-head {
@@ -305,8 +353,16 @@
 
   /* 声音小屋：亲子声线克隆 */
   .voice-box {
-    border: 2px dashed #dcc79c; border-radius: 18px; padding: 14px 16px;
+    border: 2px dashed #dcc79c; border-width: 2px 1.5px 2.5px 2px;
+    border-radius: 20px 15px 22px 16px / 15px 22px 16px 20px;
+    padding: 14px 16px;
     background: #fdf6e6; background-image: var(--paper);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .8),
+      inset 0 -10px 16px rgba(150, 110, 60, .05),
+      0 2px 0 rgba(150, 110, 60, .08),
+      0 12px 20px -12px rgba(120, 90, 40, .2);
+    transform: rotate(-.35deg);
   }
   .voice-box h4 { font-size: 16px; margin-bottom: 4px; }
   .voice-box .v-sub { font-size: 13px; color: var(--sub); line-height: 1.6; margin-bottom: 10px; }
@@ -336,6 +392,34 @@
   .v-empty { font-size: 13.5px; color: var(--sub); text-align: center; padding: 8px 0; }
   #v-status { font-size: 13.5px; color: var(--accent-deep); margin-top: 8px; min-height: 18px; }
 
+  /* ---------- 童趣报错：一张撕了角的纸片卡 ---------- */
+  .oops-mask {
+    position: fixed; inset: 0; z-index: 80; display: flex;
+    align-items: center; justify-content: center;
+    background: rgba(75, 58, 40, .3); opacity: 0; pointer-events: none;
+    transition: opacity .2s;
+  }
+  .oops-mask.on { opacity: 1; pointer-events: auto; }
+  .oops-card {
+    width: min(420px, 90vw); text-align: center;
+    background: var(--panel); background-image: var(--paper);
+    border: 2.5px dashed #dcc79c; border-width: 2.5px 2px 3px 2px;
+    border-radius: 24px 16px 26px 18px / 18px 26px 16px 24px;
+    padding: 22px 24px 20px;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 252, 244, .9),
+      inset 0 -14px 24px rgba(150, 110, 60, .06),
+      0 2px 0 rgba(120, 90, 40, .12),
+      0 26px 44px -16px rgba(120, 90, 40, .34);
+    transform: rotate(-1.2deg) scale(.9);
+    transition: transform .22s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .oops-mask.on .oops-card { transform: rotate(-1.2deg) scale(1); }
+  .oops-card img { width: 230px; max-width: 72%; display: block; margin: 0 auto 6px; }
+  .oops-text { font-size: 17px; line-height: 1.7; color: var(--ink); font-weight: 700; }
+  .oops-btns { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+  .oops-btns .primary { padding: 9px 22px; }
+
   @media (max-width: 1080px) {
     body { padding: 12px 14px 140px; }
     header h1 { font-size: 20px; }
@@ -344,7 +428,7 @@
 </head>
 <body>
 <header>
-  <img class="brand" src="/static/assets/owl.png" alt="咕咕">
+  <img class="brand" src="/static/assets/owl-crayon.png" alt="咕咕">
   <h1>PagePal</h1>
   <span class="tagline">和咕咕一起读</span>
   <div class="right">
@@ -424,6 +508,18 @@
   </div>
 </aside>
 
+<!-- 童趣报错卡：咕咕撕破了纸，可以再试一次 -->
+<div class="oops-mask" id="oops">
+  <div class="oops-card">
+    <img src="/static/assets/oops-crayon.png" alt="咕咕和撕破的书页">
+    <div class="oops-text" id="oops-text"></div>
+    <div class="oops-btns">
+      <button class="primary" id="oops-retry">再试一次</button>
+      <button id="oops-close">先不弄了</button>
+    </div>
+  </div>
+</div>
+
 <div class="layout">
   <section class="stage-card">
     <div class="screen" id="screen">
@@ -461,7 +557,7 @@ let tapMode = false;
 
 /* ---------------- 伴读小伙伴「咕咕」 ---------------- */
 const owl = Companion.mount({
-  image: "/static/assets/owl.png",
+  image: "/static/assets/owl-crayon.png",
   name: "咕咕",
   actions: [
     { key: "read",   label: "朗读", title: "读这一页给我听" },
@@ -482,8 +578,27 @@ const owl = Companion.mount({
 });
 owl.say("你好呀，我是咕咕！挑一本绘本，我讲给你听。", { mood: "happy", ttl: 6000 });
 
+/* ---------------- 童趣报错卡（手绘插画 + 再试一次） ---------------- */
+const OOPS_LINES = ["哎呀，纸页被风吹跑了…", "咕咕脚滑摔了一跤，再来一次嘛！",
+                    "书页打了个喷嚏，我们重新来！", "小妖怪把线咬断了…再试一次？"];
+let _oopsRetry = null;
+function showOops(text, retry) {
+  $("oops-text").textContent =
+    text || OOPS_LINES[Math.floor(Math.random() * OOPS_LINES.length)];
+  _oopsRetry = retry || null;
+  $("oops").classList.add("on");
+  owl.setState("confused");
+}
+$("oops-retry").onclick = () => {
+  $("oops").classList.remove("on");
+  owl.setState("idle");
+  const f = _oopsRetry; _oopsRetry = null;
+  if (f) f();
+};
+$("oops-close").onclick = () => { $("oops").classList.remove("on"); owl.setState("idle"); };
+
 /* ---------------- 初始化 ---------------- */
-(async function init() {
+async function loadShelf() {
   try {
     let d = await (await fetch("/api/bookshelf")).json();
     const books = Array.isArray(d) ? d : (d.books || []);
@@ -500,9 +615,10 @@ owl.say("你好呀，我是咕咕！挑一本绘本，我讲给你听。", { moo
     await loadBook(pick);
   } catch (e) {
     $("placeholder").textContent = "书架加载失败，请确认后端已启动";
-    owl.say("咦，书架叫不醒…检查一下后端启动了吗？", { mood: "confused", ttl: 8000 });
+    showOops("书架叫不醒…检查一下后端启动了吗？", loadShelf);
   }
-})();
+}
+loadShelf();
 
 $("book-select").onchange = (e) => loadBook(e.target.value);
 
@@ -513,8 +629,8 @@ async function loadBook(id) {
   try {
     book = await (await fetch(`/api/book/${encodeURIComponent(id)}/artifacts`)).json();
   } catch (e) {
-    $("placeholder").textContent = "加载失败：" + e.message;
-    owl.say("这本书拿不动，再试一次？", { mood: "confused" });
+    $("placeholder").textContent = "这本书拿不动，再试一次？";
+    showOops(null, () => loadBook(id));
     return;
   }
   const url = new URL(location.href);
@@ -801,7 +917,7 @@ async function loadHistory() {
       el.onclick = () => new Audio(el.dataset.audio).play();
     });
   } catch (e) {
-    list.innerHTML = '<div class="hist-empty">记录加载失败</div>';
+    showOops("记录本被风吹开了…再翻一次？", loadHistory);
   }
 }
 $("chat-close").onclick = () => openChat(false);
@@ -879,8 +995,8 @@ async function askQuestion(text) {
       owl.say("这个书里好像没讲哦，换个问题问问看？", { mood: "confused", ttl: 8000 });
     }
   } catch (e) {
-    $("qa-answer").textContent = "提问失败：" + e.message;
-    owl.say("呜…网络打了个喷嚏，再问一次？", { mood: "confused" });
+    $("qa-answer").innerHTML = "";
+    showOops(null, () => askQuestion(question));
   } finally {
     qaStreaming = false;
     $("qa-send").disabled = false;
@@ -961,7 +1077,8 @@ async function startQuiz() {
       });
     });
   } catch (e) {
-    $("guide-q").textContent = "出题失败：" + e.message;
+    $("guide-q").textContent = "咕咕走神了，再点一次？";
+    showOops(null, startQuiz);
   }
 }
 
@@ -1230,7 +1347,7 @@ async function renderVoiceList() {
       };
     });
   } catch (e) {
-    box.innerHTML = '<div class="v-empty">声音列表加载失败。</div>';
+    showOops("声音小屋的门卡住了…敲敲门？", renderVoiceList);
   }
 }
 </script>

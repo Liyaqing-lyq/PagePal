@@ -25,3 +25,5 @@ deploy/.env
 Thumbs.db
 tmp_*/
 
+data/voices.json
+data/voices/

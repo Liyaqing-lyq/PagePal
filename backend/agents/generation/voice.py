@@ -23,13 +23,26 @@ EMOTION_PROMPT = {
     "excited": "兴奋期待的语气",
 }
 
-# 情绪对语速的微调，叠在全局语速之上
-EMOTION_SPEED = {"excited": 1.06, "happy": 1.05, "sad": 0.94, "gentle": 0.98}
+# 情绪 → 语速：叠在全局语速之上（情绪只能通过参数表达，不能写进朗读文本）
+EMOTION_SPEED = {"excited": 1.08, "happy": 1.05, "sad": 0.92, "gentle": 0.96}
 
 
 def _speed_for(emotion_key: str = "") -> float:
     base = getattr(config, "tts_speed", 1.15) or 1.0
     return round(base * EMOTION_SPEED.get(emotion_key, 1.0), 3)
+
+
+def _emotion_text(text: str, emotion_key: str) -> str:
+    """情绪的可朗读表达：只补句末韵律标点，绝不注入"用X语气说"这类元指令。
+
+    元指令一旦进 input 就会被 TTS 原样念出来（真实踩过的坑），
+    所以情绪一律走"音色 + 语速 + 句末标点"这条参数通道。"""
+    s = (text or "").strip()
+    if not s:
+        return s
+    if s[-1] in "。！？!?":
+        return s
+    return s + ("！" if emotion_key in ("happy", "excited") else "。")
 
 _SFX_RE = re.compile(r"(<SFX>)(.*?)(</SFX>)", re.DOTALL)
 _tts_client = None
@@ -114,6 +127,13 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
     """生成一页的完整音轨 wav，返回路径。片段文件按顺序落到 audio/ 目录。"""
     audio_dir = out_dir / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
+    # 清掉上一页遗留的片段（seg_*/line_* 不分页，会被下一页覆盖），
+    # 否则目录里会留下带旧内容的孤儿 wav，排查问题时极易误导。
+    for stale in list(audio_dir.glob("seg_*.wav")) + list(audio_dir.glob("line_*.wav")):
+        try:
+            stale.unlink()
+        except Exception:
+            pass
     voice_map = dict(DEFAULT_VOICE_MAP)
     if narrator_voice:
         voice_map["narrator"] = narrator_voice
@@ -132,8 +152,8 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
         spoken = False
         if _tts_ready():
             emotion_key = line.get("emotion", "")
-            spoken = _cloud_tts(spoken_text, out, role,
-                                emotion=EMOTION_PROMPT.get(emotion_key, ""),
+            spoken = _cloud_tts(_emotion_text(spoken_text, emotion_key), out, role,
+                                emotion=emotion_key,
                                 speed=_speed_for(emotion_key),
                                 narrator_voice=narrator_voice)
         if not spoken:
@@ -148,7 +168,12 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
 
 def _cloud_tts(text: str, out: Path, role: str = "narrator", emotion: str = "",
                speed: float | None = None, narrator_voice: Optional[str] = None) -> bool:
-    """云端 TTS：按角色选音色，按情绪调语速；家长克隆音色优先覆盖旁白。"""
+    """云端 TTS：按角色选音色，按情绪调语速；家长克隆音色优先覆盖旁白。
+
+    emotion 传的是 happy/sad/gentle/excited 这类 key；只有在
+    TTS_EMOTION_INSTRUCT=1 且模型支持自然语言指令时才会转成中文短语，
+    默认不拼进待朗读文本（否则会被念出来）。
+    """
     gen = _get_tts()
     if gen is None:
         return False
@@ -160,7 +185,8 @@ def _cloud_tts(text: str, out: Path, role: str = "narrator", emotion: str = "",
             voice = voice_for_role(role)
         if hasattr(gen, "with_voice"):
             gen = gen.with_voice(voice)
-        return bool(gen.infer_text(text, output_file=str(out), emotion=emotion,
+        return bool(gen.infer_text(text, output_file=str(out),
+                                   emotion=EMOTION_PROMPT.get(emotion, ""),
                                    speed=speed))
     except Exception as e:
         print(f"[voice] 云端 TTS 失败: {e}")

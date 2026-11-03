@@ -27,6 +27,18 @@ _STAGE_WORDS = ("笑", "哭", "轻声", "大声", "开心", "难过", "兴奋", 
 _DUP_PUNCT = re.compile(r"([，。！？、；：,.!?;:])\1+")
 _SPACE = re.compile(r"\s{2,}")
 
+# 元指令残留：模型/调用方偶发把"用温柔安抚的语气说："这类提示写进正文。
+# 一旦进 TTS 就会被原样念出来，这里无条件剥掉（句中型要求跟冒号，避免误伤正常句子）。
+_META_IN = re.compile(
+    r"(?:用|以|带着)[^，。！？；：\n]{0,12}?(?:语气|口吻|语调|腔调|声音|情绪)"
+    r"[^。！？\n]{0,6}?(?:来|去)?(?:说|念|读|讲|朗读|讲述)[：:]\s*")
+_META_HEAD = re.compile(
+    r"^(?:用|以|带着|采用)?[^，。！？；：\n]{0,12}?(?:语气|口吻|语调|腔调|声音|情绪)"
+    r"[^。！？\n]{0,6}?(?:来|去)?(?:说|念|读|讲|朗读|讲述)[：:，,]?\s*")
+# 无动词形式：句首直接是"温柔安抚的语气：……"
+_META_HEAD2 = re.compile(
+    r"^[^，。！？；：\n]{0,14}?(?:语气|口吻|语调|腔调|情绪)[：:，,]\s*")
+
 
 def speakable(text: str, drop_stage: bool = True) -> str:
     """把任意生成文本收敛成"能朗读的中文"。"""
@@ -48,6 +60,12 @@ def speakable(text: str, drop_stage: bool = True) -> str:
     s = _TAGS.sub("", s)
     s = _KEYS.sub("", s)
     s = _QUOTED_KEY.sub("", s)
+    # 3) 元指令（"用X语气说："）剥掉，最多剥三层，防止嵌套
+    for _ in range(3):
+        s2 = _META_HEAD2.sub("", _META_HEAD.sub("", _META_IN.sub("", s)))
+        if s2 == s:
+            break
+        s = s2
     s = _PLACEHOLDERS.sub("", s)
     s = _BRACKET_JSON.sub("", s)
     s = _MARKDOWN.sub("", s)

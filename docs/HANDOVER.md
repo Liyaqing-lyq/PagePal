@@ -171,6 +171,8 @@ git push origin main
 12. **`.gitignore` 排除了 `output/`、`*.mp4`、`*.wav`** → 成片不会进仓库；交付需要成片时单独打包，不要为此改 `.gitignore`。
 13. **代理**：curl 访问外网、git push 都可能被 `http://127.0.0.1:21882` 代理拦截（报 400 canceled / 502）。远程调用尽量直接用 requests（一般通），只有 git 容易被挡。
 14. **ffmpeg** 用 `imageio_ffmpeg.get_ffmpeg_exe()`，不要依赖系统 PATH。
+15. **情绪绝不能拼进 TTS 文本**（11-03 修复，用户报"念出'用温柔安抚的语气说'"）：硅基流动 `/v1/audio/speech` 没有 instruct 字段，早期把 `用{emotion}的语气说：{text}` 拼进 `input` 会被**原样朗读**（还二次套娃成"用温柔安抚的语气的语气说"）。现在情绪只走**参数通道**：音色 + 语速（`EMOTION_SPEED`）+ 句末韵律标点（`voice._emotion_text`）；只有 `TTS_EMOTION_INSTRUCT=1` 时才允许拼指令。`text_clean` 另加了"用X语气说："的剥离规则做双保险。回归用例见 `tests/test_tts_emotion.py`。
+16. **音频产物有孤儿文件**：`audio/` 下 `seg_*`、`line_*` 不分页会被下一页覆盖，重配音时目录里会留旧片段；`voice.render` 已在开头清理，排查音频问题时以 `p*.wav` 为准。
 
 ---
 
@@ -185,7 +187,7 @@ git push origin main
 | Embedding | 硅基流动 | BAAI/bge-m3 |
 | TTS | 硅基流动 | FunAudioLLM/CosyVoice2-0.5B |
 | 音效 | **未配置** → 本地 ffmpeg 合成 | — |
-| ASR | **未配置** → 前端浏览器识别 | — |
+| ASR | 硅基流动 | FunAudioLLM/SenseVoiceSmall |
 | 检测服务 | **未配置** → 本地 detector.py | — |
 
 Key 是同一个硅基流动 key（`sk-olhv...`），DeepSeek 是另一个 key。**余额**：硅基流动充值过，DeepSeek 充值过；跑整本书约花几元。

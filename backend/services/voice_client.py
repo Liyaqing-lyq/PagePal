@@ -24,10 +24,16 @@ SF_VOICES = {
 SF_DEFAULT_VOICE = SF_VOICES["narrator"]
 SF_MODEL = os.environ.get("TTS_MODEL", "FunAudioLLM/CosyVoice2-0.5B")
 
+# 情绪 -> 语速：情绪只能靠参数表达，绝不能拼进待朗读文本
+EMOTION_SPEED = {"excited": 1.08, "happy": 1.05, "sad": 0.92, "gentle": 0.96,
+                 "兴奋期待的语气": 1.08, "开心明快的语气": 1.05,
+                 "低落难过的语气": 0.92, "温柔安抚的语气": 0.96}
+
 
 def _normalize_wav(path: Path):
     """服务端返回的是流式 WAV（头里长度字段不准），重写成标准 wav，
-    否则后续用 wave 模块按帧拼接会算出荒谬的时长。"""
+    否则后续用 wave 模块按帧拼接会算出荒谬的时长。
+    转换失败必须把原文件还原，不能让音频凭空消失。"""
     import subprocess
     try:
         from backend.services.media import ffmpeg_available, ffmpeg_exe
@@ -35,10 +41,17 @@ def _normalize_wav(path: Path):
             return
         tmp = path.with_suffix(".raw.wav")
         path.replace(tmp)
-        subprocess.run([ffmpeg_exe(), "-y", "-i", str(tmp),
-                        "-ar", "16000", "-ac", "1", str(path)],
-                       check=True, capture_output=True, timeout=60)
-        tmp.unlink(missing_ok=True)
+        try:
+            subprocess.run([ffmpeg_exe(), "-y", "-i", str(tmp),
+                            "-ar", "16000", "-ac", "1", str(path)],
+                           check=True, capture_output=True, timeout=60)
+            ok = path.exists() and path.stat().st_size > 1024
+        except Exception:
+            ok = False
+        if ok:
+            tmp.unlink(missing_ok=True)
+        else:                      # 还原原始音频，宁可头不准也别丢内容
+            tmp.replace(path)
     except Exception:
         pass
 
@@ -74,11 +87,13 @@ class SiliconFlowTTS:
             "response_format": "wav",
             "sample_rate": 16000,
             "stream": False,
-            "speed": speed or (1.05 if emotion == "excited" else
-                               0.95 if emotion == "sad" else 1.0),
+            "speed": speed or EMOTION_SPEED.get(emotion, 1.0),
         }
-        if emotion:
-            # CosyVoice2 能理解自然语言指令，用它带情绪，不做 SSML
+        # 重要：硅基流动 /v1/audio/speech 没有 instruct 字段，情绪不能写进 input。
+        # 早期版本把 "用X语气说：" 拼进正文，结果被原样朗读出来（"用温柔安抚的语气说…"）。
+        # 现在情绪一律走参数通道（语速 + 音色 + 句末韵律），只有显式开启
+        # TTS_EMOTION_INSTRUCT=1 且模型确实支持自然语言指令时才拼前缀。
+        if emotion and os.environ.get("TTS_EMOTION_INSTRUCT", "0") == "1":
             payload["input"] = f"用{emotion}的语气说：{text}"
         try:
             resp = requests.post(self.url, headers=self.headers, json=payload,

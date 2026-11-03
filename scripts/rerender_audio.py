@@ -54,7 +54,17 @@ def main():
     shots, segments = [], []
     for f in page_files:
         page = PageData(**json.loads(f.read_text(encoding="utf-8")))
-        shot = storyboard.make_shot(page, bible)
+        cache = struct / f"shot_{int(page.page_no):03d}.json"
+        shot = None
+        if args.no_regen and cache.exists():          # 复用旧分镜，不再调 LLM
+            try:
+                shot = json.loads(cache.read_text(encoding="utf-8"))
+            except Exception:
+                shot = None
+        if not shot:
+            shot = storyboard.make_shot(page, bible)
+            cache.write_text(json.dumps(shot, ensure_ascii=False, indent=1),
+                             encoding="utf-8")
         shot["page_no"] = page.page_no
         audio = voice.render(shot, out)
         clip = out / "clips" / f"p{page.page_no:03d}.mp4"

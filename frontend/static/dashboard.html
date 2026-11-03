@@ -6,26 +6,29 @@
 <title>PagePal · 纸书智伴 — 系统总览</title>
 <style>
   :root {
-    --bg: #f6f3ec;
-    --panel: #ffffff;
-    --ink: #3d3529;
-    --sub: #8a8071;
-    --accent: #d98e32;
-    --accent-soft: #f7ecd9;
-    --ok: #3d9a6c;
-    --bad: #c05b4d;
-    --line: #e8e2d5;
+    --bg: #fbf4e8;
+    --panel: #fffdf8;
+    --ink: #4b3a28;
+    --sub: #9a8b78;
+    --accent: #5e97c9;
+    --accent-soft: #e9f2fa;
+    --ok: #67a66b;
+    --bad: #d9776b;
+    --line: #ead9bd;
     --mono: "Cascadia Code", Consolas, monospace;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
     background: var(--bg);
     color: var(--ink);
-    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-    padding: 28px 32px 48px;
+    font-family: "Yuanti SC", "YouYuan", "幼圆", "PingFang SC",
+                 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    font-size: 16px;
+    padding: 28px 32px 150px;
   }
-  header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 22px; }
-  header h1 { font-size: 22px; letter-spacing: 1px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+  header .brand { width: 52px; height: 48px; object-fit: contain; }
+  header h1 { font-size: 24px; letter-spacing: 3px; }
   header h1 span { color: var(--accent); }
   header .ver { color: var(--sub); font-size: 13px; }
   header .dot { margin-left: auto; font-size: 13px; color: var(--sub); }
@@ -38,17 +41,14 @@
 
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .card {
-    background: var(--panel); border: 1px solid var(--line);
-    border-radius: 10px; padding: 18px 20px;
+    background: var(--panel); border: 2px solid var(--line);
+    border-radius: 22px; padding: 18px 22px;
+    box-shadow: 0 10px 22px rgba(150, 110, 60, .07);
   }
   .card h2 {
-    font-size: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+    font-size: 17px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
   }
-  .card h2::before {
-    content: ""; width: 4px; height: 14px; background: var(--accent);
-    border-radius: 2px; display: inline-block;
-  }
-  .card h2 .tip { font-size: 12px; color: var(--sub); font-weight: normal; margin-left: auto; }
+  .card h2 .tip { font-size: 13px; color: var(--sub); font-weight: normal; margin-left: auto; }
 
   /* 服务健康 */
   .health-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
@@ -168,9 +168,10 @@
 </head>
 <body>
 <header>
-  <h1>PagePal <span>·</span> 纸书智伴</h1>
-  <span class="ver">系统总览 v0.1</span>
-  <a href="/read.html" style="margin-left:18px;font-size:13px;color:var(--accent);text-decoration:none;">进入阅读工作区 →</a>
+  <img class="brand" src="/static/assets/owl.png" alt="咕咕">
+  <h1>纸书<span>智伴</span></h1>
+  <span class="ver">书架 · 给家长的控制台</span>
+  <a href="/read.html" style="margin-left:18px;font-size:15px;color:var(--accent);text-decoration:none;">和咕咕一起读 →</a>
   <span class="dot"><i id="conn-dot"></i><span id="conn-text">连接中…</span></span>
 </header>
 
@@ -426,6 +427,28 @@ loadHealth();
 loadBookshelf();
 subscribeTrace();
 setInterval(loadHealth, 15000);
+</script>
+<link rel="stylesheet" href="/static/companion.css">
+<script src="/static/companion.js"></script>
+<script>
+/* 书架页的咕咕：帮孩子（和家长）直达阅读 */
+Companion.mount({
+  image: "/static/assets/owl.png",
+  name: "咕咕",
+  actions: [
+    { key: "read",   label: "读书", title: "接着上次读" },
+    { key: "import", label: "导入", title: "传一本新绘本" },
+    { key: "parent", label: "家长", title: "长按 2 秒进入", hold: 2000 },
+  ],
+  onAction(key) {
+    if (key === "read") location.href = "/read.html";
+    else if (key === "import") {
+      document.getElementById("import-files").scrollIntoView({ behavior: "smooth", block: "center" });
+    } else if (key === "parent") {
+      location.href = "/voice_register.html";
+    }
+  },
+}).say("挑一本绘本，我讲给你听！", { mood: "happy", ttl: 7000 });
 </script>
 </body>
 </html>

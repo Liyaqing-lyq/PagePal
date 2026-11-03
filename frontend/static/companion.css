@@ -1,0 +1,94 @@
+/* ================= 伴读小人「咕咕」组件 =================
+   右下角固定：小人 + 悬停任务栏 + 对话气泡。
+   颜色取自咕咕本体：蓝围巾 / 奶油白 / 暖棕 / 阳光黄。 */
+:root {
+  --owl-ink: #4b3a28;
+  --owl-sub: #9a8b78;
+  --owl-blue: #5e97c9;
+  --owl-blue-deep: #3f79ab;
+  --owl-tan: #e5ae7e;
+  --owl-sun: #f5c356;
+  --owl-line: #ead9bd;
+  --owl-card: #fffdf8;
+}
+.companion {
+  position: fixed; right: 22px; bottom: 14px; z-index: 60;
+  font-family: inherit; user-select: none;
+}
+.companion .owl-wrap {
+  width: 118px; height: 112px; cursor: pointer; position: relative;
+  transition: transform .2s;
+}
+.companion .owl-wrap:hover { transform: translateY(-4px); }
+.companion .owl-wrap img {
+  width: 100%; height: 100%; object-fit: contain; display: block;
+  filter: drop-shadow(0 8px 12px rgba(120, 90, 40, .16));
+  transform-origin: 50% 90%;
+}
+/* ---- 心情动效（单图 + 变换，prefers-reduced-motion 时全部停用） ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .companion .owl-wrap img { animation: owl-bob 3.2s ease-in-out infinite; }
+  .companion[data-mood="happy"] .owl-wrap img { animation: owl-jump .55s ease-in-out 2; }
+  .companion[data-mood="think"] .owl-wrap img { animation: owl-tilt 1.6s ease-in-out infinite; }
+  .companion[data-mood="listen"] .owl-wrap img { animation: owl-listen 1.1s ease-in-out infinite; }
+  .companion[data-mood="speak"] .owl-wrap img { animation: owl-speak 1.4s ease-in-out infinite; }
+}
+@keyframes owl-bob    { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes owl-jump   { 0%,100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-16px) scale(1.05); } }
+@keyframes owl-tilt   { 0%,100% { transform: rotate(0); } 30% { transform: rotate(-7deg); } 70% { transform: rotate(6deg); } }
+@keyframes owl-listen { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05) rotate(-3deg); } }
+@keyframes owl-speak  { 0%,100% { transform: translateY(0); } 35% { transform: translateY(-3px) rotate(2deg); } 70% { transform: translateY(-1px) rotate(-2deg); } }
+
+/* ---- 悬停任务栏 ---- */
+.companion .owl-bar {
+  position: absolute; right: 4px; bottom: 102px;
+  display: flex; gap: 9px; padding: 9px 11px;
+  background: var(--owl-card); border: 2px solid var(--owl-line); border-radius: 999px;
+  opacity: 0; transform: translateY(10px) scale(.96); pointer-events: none;
+  transition: opacity .18s, transform .18s;
+  box-shadow: 0 10px 22px rgba(120, 90, 40, .14);
+}
+.companion.open .owl-bar { opacity: 1; transform: none; pointer-events: auto; }
+.owl-btn {
+  width: 52px; height: 52px; border-radius: 50%; border: 2px solid transparent;
+  background: #f7efe0; color: var(--owl-ink);
+  font: 700 15px/1 inherit; font-family: inherit; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .15s, background .15s, color .15s;
+  position: relative; overflow: hidden;
+}
+.owl-btn:hover { background: var(--owl-blue); color: #fff; transform: translateY(-3px); }
+.owl-btn.on { background: var(--owl-blue-deep); color: #fff; }
+.owl-btn.holding::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: 100%;
+  background: var(--owl-blue); transform-origin: left;
+  animation: owl-hold var(--hold, 2s) linear forwards;
+}
+@keyframes owl-hold { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ---- 对话气泡 ---- */
+.companion .owl-bubble {
+  position: absolute; right: 128px; bottom: 92px; max-width: 302px; min-width: 180px;
+  background: var(--owl-card); border: 2px solid var(--owl-line);
+  border-radius: 18px; border-bottom-right-radius: 5px;
+  padding: 12px 14px; font-size: 15.5px; line-height: 1.65; color: var(--owl-ink);
+  opacity: 0; transform: translateY(8px) scale(.95); transform-origin: bottom right;
+  pointer-events: none; transition: opacity .2s, transform .2s;
+  box-shadow: 0 10px 22px rgba(120, 90, 40, .12);
+}
+.companion.talking .owl-bubble { opacity: 1; transform: none; pointer-events: auto; }
+.companion .owl-bubble .b-name { font-size: 12px; color: var(--owl-blue-deep); font-weight: 700; margin-bottom: 3px; }
+.companion .owl-bubble .b-text { white-space: pre-wrap; }
+.companion .owl-bubble .b-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.companion .owl-bubble .chip {
+  border: 1.5px solid var(--owl-blue); color: var(--owl-blue-deep); background: #f2f8fd;
+  border-radius: 999px; padding: 5px 13px; font-size: 13.5px; font-weight: 700;
+  cursor: pointer; font-family: inherit; transition: background .15s;
+}
+.companion .owl-bubble .chip:hover { background: var(--owl-blue); color: #fff; }
+
+@media (max-width: 760px) {
+  .companion .owl-wrap { width: 86px; height: 82px; }
+  .companion .owl-bar { bottom: 76px; right: 0; }
+  .companion .owl-bubble { right: 96px; bottom: 70px; max-width: 240px; }
+}

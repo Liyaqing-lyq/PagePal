@@ -144,6 +144,45 @@
   .quiz-item .opt.wrong { border-color: var(--bad); color: var(--bad); background: #faeeeb; }
   .empty { color: var(--sub); font-size: 13px; text-align: center; padding: 16px 0; }
 
+  /* ---- 多模态对话历史抽屉 ---- */
+  .drawer-mask {
+    position: fixed; inset: 0; background: rgba(60, 45, 20, .18);
+    opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 40;
+  }
+  .drawer-mask.on { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; height: 100vh; width: min(380px, 92vw);
+    background: #fffdf8; border-left: 1px solid var(--line); z-index: 41;
+    transform: translateX(100%); transition: transform .22s ease;
+    display: flex; flex-direction: column; box-shadow: -8px 0 24px rgba(120, 90, 40, .08);
+  }
+  .drawer.on { transform: translateX(0); }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; border-bottom: 1px solid var(--line);
+  }
+  .drawer-head h3 { font-size: 15px; margin: 0; }
+  .drawer-head button {
+    border: none; background: transparent; font-size: 20px; line-height: 1;
+    color: var(--sub); cursor: pointer; padding: 2px 6px;
+  }
+  .drawer-tip { font-size: 11.5px; color: var(--sub); padding: 10px 16px 0; line-height: 1.6; }
+  .hist-list { flex: 1; overflow-y: auto; padding: 8px 16px 24px; }
+  .hist-item { border-bottom: 1px dashed var(--line); padding: 12px 0; font-size: 13.5px; line-height: 1.75; }
+  .hist-item:last-child { border-bottom: none; }
+  .hist-q { color: var(--ink); font-weight: 600; }
+  .hist-q .play {
+    font-size: 11.5px; font-weight: 400; color: var(--accent); border: 1px solid var(--accent);
+    border-radius: 12px; padding: 1px 8px; margin-left: 6px; cursor: pointer; background: #fff;
+  }
+  .hist-a { color: var(--sub); margin-top: 6px; }
+  .hist-a .cite { color: #8a5f1f; }
+  .hist-img {
+    margin-top: 8px; width: 100%; max-width: 220px; border-radius: 8px;
+    border: 1px solid var(--line); display: block;
+  }
+  .hist-empty { color: var(--sub); font-size: 13px; text-align: center; padding: 32px 0; }
+
   @media (max-width: 1080px) {
     .layout { grid-template-columns: 1fr; }
     body { padding: 16px; }
@@ -156,9 +195,20 @@
   <span class="sub">翻页看动画 · 点画面问万物 · 带出处的回答</span>
   <div class="right">
     <select id="book-select"><option value="">加载中…</option></select>
+    <button id="btn-history">📝 对话记录</button>
     <a href="/">← 返回总览</a>
   </div>
 </header>
+
+<div class="drawer-mask" id="hist-mask"></div>
+<aside class="drawer" id="hist-drawer">
+  <div class="drawer-head">
+    <h3>对话记录 · 语音与画面</h3>
+    <button id="hist-close" title="关闭">×</button>
+  </div>
+  <div class="drawer-tip">录音提问的语音与证据画面都存在本机，仅用于本次伴读；浏览器原生识别（非录音）不落音频。</div>
+  <div class="hist-list" id="hist-list"><div class="hist-empty">还没有记录，问一句试试。</div></div>
+</aside>
 
 <div class="layout">
   <section class="card">
@@ -367,6 +417,49 @@ async function sendGuide() {
 $("qa-send").onclick = askQuestion;
 $("qa-input").addEventListener("keydown", (e) => { if (e.key === "Enter") askQuestion(); });
 
+/* ---------------- 多模态对话历史（语音 + 证据画面） ---------------- */
+let lastAudioPath = "";
+
+function openHistory(on) {
+  $("hist-drawer").classList.toggle("on", on);
+  $("hist-mask").classList.toggle("on", on);
+  if (on) loadHistory();
+}
+
+async function loadHistory() {
+  const list = $("hist-list");
+  try {
+    const rows = await (await fetch("/api/qa/history?session_id=reader")).json();
+    if (!rows.length) {
+      list.innerHTML = '<div class="hist-empty">还没有记录，问一句试试。</div>';
+      return;
+    }
+    let html = "";
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r.role !== "user") continue;
+      const a = rows[i + 1] && rows[i + 1].role === "assistant" ? rows[i + 1] : null;
+      const play = r.audio_url
+        ? `<span class="play" data-audio="${escapeAttr(r.audio_url)}">▶ 回听提问</span>` : "";
+      const img = a && a.image_url
+        ? `<img class="hist-img" src="${escapeAttr(a.image_url)}" alt="证据画面" loading="lazy">` : "";
+      const ans = a
+        ? escapeHtml(a.text).replace(/(出处：[^\n<]*)/g, '<span class="cite">$1</span>') : "";
+      html += `<div class="hist-item"><div class="hist-q">${escapeHtml(r.text)}${play}</div>
+        <div class="hist-a">${ans}${img}</div></div>`;
+    }
+    list.innerHTML = html || '<div class="hist-empty">还没有记录。</div>';
+    list.querySelectorAll(".play").forEach(el => {
+      el.onclick = () => new Audio(el.dataset.audio).play();
+    });
+  } catch (e) {
+    list.innerHTML = '<div class="hist-empty">记录加载失败</div>';
+  }
+}
+$("btn-history").onclick = () => openHistory(true);
+$("hist-close").onclick = () => openHistory(false);
+$("hist-mask").onclick = () => openHistory(false);
+
 async function askQuestion(text) {
   if (qaStreaming) return;
   const question = (typeof text === "string" ? text : $("qa-input").value).trim();
@@ -383,7 +476,8 @@ async function askQuestion(text) {
   try {
     const resp = await fetch("/api/qa/stream", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ book_id: book.book_id, question, session_id: "reader" })
+      body: JSON.stringify({ book_id: book.book_id, question, session_id: "reader",
+                             audio_path: lastAudioPath || undefined })
     });
     const reader = resp.body.getReader();
     const decoder = new TextDecoder();
@@ -411,6 +505,8 @@ async function askQuestion(text) {
           });
         } else if (evt.stage === "done") {
           $("qa-meta").textContent = `用时 ${evt.cost_ms} ms · 证据链问答`;
+          lastAudioPath = "";
+          if ($("hist-drawer").classList.contains("on")) loadHistory();
         }
       }
     }
@@ -556,8 +652,10 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
         stream.getTracks().forEach(t => t.stop());
         try {
           const blob = new Blob(mrChunks, { type: mr.mimeType || "audio/webm" });
-          const r = await fetch("/api/asr", { method: "POST", body: blob });
+          const r = await fetch(`/api/asr?book_id=${encodeURIComponent(book ? book.book_id : "")}&session_id=reader`,
+            { method: "POST", body: blob });
           const d = await r.json();
+          if (d.audio_path) lastAudioPath = d.audio_path;
           if (d.text) {
             document.getElementById("qa-input").value = d.text;
             askQuestion();

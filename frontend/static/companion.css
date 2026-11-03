@@ -113,7 +113,7 @@
   display: flex; gap: 9px; padding: 9px 11px;
   background: var(--owl-card); border: 2px solid var(--owl-line); border-radius: 999px;
   opacity: 0; pointer-events: none;
-  transition: opacity .18s, transform .18s;
+  transition: opacity .18s, transform .18s, bottom .22s ease;
   box-shadow: 0 10px 22px rgba(120, 90, 40, .14);
   white-space: nowrap;
 }
@@ -141,6 +141,7 @@
 /* ---- 对话气泡（默认在左侧，贴左边时翻到右侧） ---- */
 .companion .owl-bubble {
   position: absolute; right: calc(100% + 12px); bottom: 58%; max-width: 302px; min-width: 180px;
+  max-height: min(44vh, 360px); overflow-y: auto;
   background: var(--owl-card); border: 2px solid var(--owl-line);
   border-radius: 18px; border-bottom-right-radius: 5px;
   padding: 12px 14px; font-size: 15.5px; line-height: 1.65; color: var(--owl-ink);
@@ -149,6 +150,10 @@
   box-shadow: 0 10px 22px rgba(120, 90, 40, .12);
 }
 .companion.talking .owl-bubble { opacity: 1; transform: none; pointer-events: auto; }
+/* 气泡和任务栏同时出现：栏给气泡让位，顶到气泡上沿，不再重叠 */
+.companion.talking.open:not(.flip-y) .owl-bar {
+  bottom: calc(100% + var(--bubble-h, 0px) + 16px);
+}
 .companion.flip-x .owl-bubble {
   right: auto; left: calc(100% + 12px);
   border-bottom-right-radius: 18px; border-bottom-left-radius: 5px;

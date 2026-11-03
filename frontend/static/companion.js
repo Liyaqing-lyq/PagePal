@@ -339,6 +339,9 @@ const Companion = (function () {
       root.classList.add("talking");
       openBar(true);
       userAct();
+      // 量一下气泡实际高度，让任务栏自动让位（CSS 变量 --bubble-h）
+      requestAnimationFrame(() =>
+        root.style.setProperty("--bubble-h", bubble.offsetHeight + "px"));
       clearTimeout(bubbleTimer);
       if (!opt.sticky) bubbleTimer = setTimeout(hideBubble, opt.ttl || 7000);
       return root;

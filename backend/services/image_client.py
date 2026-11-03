@@ -9,12 +9,17 @@ import json
 from backend.config import *
 
 
-# 拟人景物表情护栏：月亮/太阳这类带脸的景物一旦画出写实眼球/牙齿就会惊悚
-# （实拍"诡异谷"效应），统一约束成简笔画的弯弯笑眼 + 小微笑。
+# 拟人景物表情护栏。注意：扩散模型对"禁止/不要"这类否定句几乎免疫，
+# 必须用正向描述（"月亮是干净的弯月，没有脸"）才能压住诡异谷效应。
 FACE_GUARD = (
-    "画面里拟人化的月亮、太阳、星星、云朵等景物，五官只允许是简笔画式的"
-    "弯弯闭眼笑脸（两条弧线眼睛 + 小小微笑），禁止画出写实眼球、瞳孔、牙齿"
-    "和皮肤褶皱；表情一律柔和可爱，绝不要诡异、惊悚、呆滞或扭曲的面部。"
+    "重要：月亮、太阳、星星、云朵、船等景物全部不画脸——没有眼睛、没有嘴巴、"
+    "没有眉毛鼻子，月亮就是一轮干净的橙黄色弯月，表面最多有简单的环形山斑点；"
+    "只有小熊等动物角色可以有一张简笔画风格的可爱小脸，眼睛是两个小黑点。"
+)
+# 扩散模型（Kolors 等）的负向提示词：与 FACE_GUARD 配合，双保险
+FACE_NEGATIVE = (
+    "realistic eyeball, pupil, teeth, creepy face, uncanny, "
+    "moon with human face, photorealistic eyes, 恐怖, 诡异, 写实眼球, 牙齿"
 )
 
 
@@ -72,11 +77,12 @@ class OpenAIImageGenerator:
 画风要求：
 1. {style_prompt}
 2. 画面要充满童趣，色彩明亮柔和
-3. 人物表情要生动可爱
+3. {FACE_GUARD}
 4. 背景要精致细腻，有氛围感
-5. {FACE_GUARD}
 {f"角色外观约束：{role_hint}" if role_hint else ""}
-{"6. 注意保持人物面容以及故事风格与上一张图像的一致性" if prev_image_base64 else ""}
+{"5. 注意保持人物面容以及故事风格与上一张图像的一致性" if prev_image_base64 else ""}
+
+最后再强调一遍：{FACE_GUARD}
 """
         
         # 构建消息内容
@@ -201,11 +207,12 @@ class SiliconFlowImageGenerator:
 
         prompt = (f"儿童绘本插画，{style_prompt}，色彩明亮柔和，充满童趣。{FACE_GUARD}"
                   f"场景：{scene or story_title}。{f'角色外观：{role_hint}。' if role_hint else ''}"
-                  f"情节：{story_text}")
+                  f"情节：{story_text}。再次强调：{FACE_GUARD}")
 
         payload = {"model": self.model, "prompt": prompt,
                    "image_size": "1024x1024", "batch_size": 1,
-                   "num_inference_steps": 25, "guidance_scale": 7.5}
+                   "num_inference_steps": 25, "guidance_scale": 7.5,
+                   "negative_prompt": FACE_NEGATIVE}
         if prev_image_b64:
             # 图生图：以原图/角色卡参考图为底，约束画风与角色一致性
             payload["image"] = f"data:image/png;base64,{prev_image_b64}"

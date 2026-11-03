@@ -91,8 +91,16 @@ const Companion = (function () {
     /* 气泡/任务栏的翻转判断：贴边时自动换方向，不出屏 */
     function flipGuards() {
       const r = wrap.getBoundingClientRect();
-      root.classList.toggle("flip-x", r.left < 330);
-      root.classList.toggle("flip-y", r.top < 150);
+      root.classList.toggle("flip-x", r.left < 330);   // 贴左边缘：气泡翻到右侧
+      // 任务栏挂在右侧竖排，比本体宽/高：贴边时翻面或收拢，不出屏
+      const barW = bar.offsetWidth || 74;
+      root.classList.toggle("flip-r", r.right + barW + 10 > window.innerWidth);
+      const barH = bar.offsetHeight || 360;
+      const half = Math.max(0, (barH - r.height) / 2);
+      const fitTop = r.top - half < 6;
+      root.classList.toggle("bar-fit-top", fitTop);
+      root.classList.toggle("bar-fit-bottom",
+        !fitTop && r.bottom + half > window.innerHeight - 6);
     }
 
     /* 惯性飞行：松手后滑行，撞墙反弹，速度衰减后停住 */
@@ -339,9 +347,11 @@ const Companion = (function () {
       root.classList.add("talking");
       openBar(true);
       userAct();
-      // 量一下气泡实际高度，让任务栏自动让位（CSS 变量 --bubble-h）
-      requestAnimationFrame(() =>
-        root.style.setProperty("--bubble-h", bubble.offsetHeight + "px"));
+      // 量一下气泡实际尺寸：贴右边缘翻面时，任务栏按气泡宽度让位（--bubble-w）
+      requestAnimationFrame(() => {
+        root.style.setProperty("--bubble-h", bubble.offsetHeight + "px");
+        root.style.setProperty("--bubble-w", bubble.offsetWidth + "px");
+      });
       clearTimeout(bubbleTimer);
       if (!opt.sticky) bubbleTimer = setTimeout(hideBubble, opt.ttl || 7000);
       return root;

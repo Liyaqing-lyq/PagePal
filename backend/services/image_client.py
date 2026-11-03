@@ -9,6 +9,15 @@ import json
 from backend.config import *
 
 
+# 拟人景物表情护栏：月亮/太阳这类带脸的景物一旦画出写实眼球/牙齿就会惊悚
+# （实拍"诡异谷"效应），统一约束成简笔画的弯弯笑眼 + 小微笑。
+FACE_GUARD = (
+    "画面里拟人化的月亮、太阳、星星、云朵等景物，五官只允许是简笔画式的"
+    "弯弯闭眼笑脸（两条弧线眼睛 + 小小微笑），禁止画出写实眼球、瞳孔、牙齿"
+    "和皮肤褶皱；表情一律柔和可爱，绝不要诡异、惊悚、呆滞或扭曲的面部。"
+)
+
+
 
 def decode_base64_to_image(base64_str: str, output_path: str) -> bool:
     """解码 base64 字符串为图片"""
@@ -65,8 +74,9 @@ class OpenAIImageGenerator:
 2. 画面要充满童趣，色彩明亮柔和
 3. 人物表情要生动可爱
 4. 背景要精致细腻，有氛围感
+5. {FACE_GUARD}
 {f"角色外观约束：{role_hint}" if role_hint else ""}
-{"5. 注意保持人物面容以及故事风格与上一张图像的一致性" if prev_image_base64 else ""}
+{"6. 注意保持人物面容以及故事风格与上一张图像的一致性" if prev_image_base64 else ""}
 """
         
         # 构建消息内容
@@ -189,7 +199,7 @@ class SiliconFlowImageGenerator:
         style_prompt = params.get("style_prompt", "温馨可爱的吉卜力画风")
         role_hint = params.get("role_hint", "")
 
-        prompt = (f"儿童绘本插画，{style_prompt}，色彩明亮柔和，充满童趣。"
+        prompt = (f"儿童绘本插画，{style_prompt}，色彩明亮柔和，充满童趣。{FACE_GUARD}"
                   f"场景：{scene or story_title}。{f'角色外观：{role_hint}。' if role_hint else ''}"
                   f"情节：{story_text}")
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>纸书智伴 · 和咕咕一起读</title>
+<title>PagePal · 和咕咕一起读</title>
 <link rel="stylesheet" href="/static/companion.css">
 <style>
   :root {
@@ -32,12 +32,24 @@
     padding: 20px 26px 150px;
     background-color: var(--bg);
     background-image: var(--paper),
+      radial-gradient(560px 380px at 6% 10%, rgba(94, 151, 201, .11), transparent 70%),
+      radial-gradient(640px 430px at 96% 18%, rgba(245, 195, 86, .16), transparent 70%),
+      radial-gradient(760px 520px at 50% 110%, rgba(229, 174, 126, .13), transparent 72%),
       radial-gradient(1100px 620px at 50% -8%, rgba(255, 251, 240, .9), rgba(255, 251, 240, 0) 62%),
       linear-gradient(180deg, #f8f0de 0%, #f2e6cd 100%);
   }
   header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
   header .brand { width: 52px; height: 48px; object-fit: contain; }
-  header h1 { font-size: 24px; letter-spacing: 3px; }
+  header h1 {
+    font-size: 27px; letter-spacing: 1px; font-weight: 800;
+    background: linear-gradient(92deg, var(--accent-deep) 0%, var(--accent) 40%, var(--tan) 72%, #e3a93c 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  header .tagline {
+    font-size: 13px; font-weight: 700; color: #8a5f1f;
+    background: rgba(245, 195, 86, .32); border-radius: 999px; padding: 4px 13px;
+    transform: rotate(-2deg);
+  }
   header .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
   select, button, input, textarea { font-family: inherit; font-size: 16px; color: var(--ink); }
   select {
@@ -70,6 +82,13 @@
     border-radius: 6px;
     background: linear-gradient(90deg, rgba(150, 112, 62, .16), rgba(150, 112, 62, .03) 65%, transparent);
     pointer-events: none;
+  }
+  /* 顶上压一支"蜡笔条纹"，像小朋友贴的彩纸条 */
+  .stage-card::after {
+    content: ""; position: absolute; left: 22px; right: 22px; top: 7px; height: 5px;
+    border-radius: 999px; opacity: .85; pointer-events: none;
+    background: linear-gradient(90deg,
+      var(--accent) 0 26%, var(--sun) 26% 52%, var(--tan) 52% 76%, #a8c686 76% 100%);
   }
   .screen {
     position: relative; background: #2d2620; border-radius: 18px;
@@ -130,8 +149,15 @@
   .hint {
     padding: 6px 14px; border-radius: 999px; border: 2px solid var(--line);
     background: rgba(255, 253, 248, .94); font-size: 14px; font-weight: 700; cursor: pointer;
+    transition: transform .15s, filter .15s;
   }
-  .hint:hover { background: var(--tan-soft); border-color: var(--tan); }
+  /* 每颗提示胶囊一颗糖色，像贴纸一样 */
+  .hint:nth-child(5n+1) { background: #e9f2fa; border-color: #bcd6ec; color: #3f79ab; }
+  .hint:nth-child(5n+2) { background: #fdf3dc; border-color: #f0d49a; color: #8a5f1f; }
+  .hint:nth-child(5n+3) { background: #fdeee6; border-color: #f2cdb4; color: #b06a3b; }
+  .hint:nth-child(5n+4) { background: #eaf4ea; border-color: #bcdcbc; color: #4d7c50; }
+  .hint:nth-child(5n+5) { background: #f3ecfa; border-color: #d8c6ee; color: #7a5ea6; }
+  .hint:hover { filter: brightness(.96); transform: translateY(-2px); }
 
   /* 旁白：手写便签纸 */
   .caption {
@@ -149,6 +175,10 @@
 
   .controls { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
   .controls .page-btn { font-size: 17px; font-weight: 700; padding: 11px 22px; border-radius: 999px; }
+  .controls #btn-prev { background: var(--tan-soft); border-color: #ecd9b4; }
+  .controls #btn-prev:hover { background: #f6e2c2; border-color: var(--tan); color: #8a5f1f; }
+  .controls #btn-next { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .controls #btn-next:hover { background: var(--accent-deep); border-color: var(--accent-deep); color: #fff; }
   .controls .pager {
     font-size: 15.5px; color: #7a6547; min-width: 96px; text-align: center;
     background: var(--tan-soft); border: 1.5px solid #ecd9b4; border-radius: 999px; padding: 7px 10px;
@@ -191,7 +221,12 @@
     display: flex; align-items: center; justify-content: space-between;
     padding: 16px 18px; border-bottom: 2px solid var(--line);
   }
-  .drawer-head h3 { font-size: 18px; margin: 0; }
+  .drawer-head h3 { font-size: 18px; margin: 0; position: relative; }
+  .drawer-head h3::after {
+    content: ""; display: block; width: 68px; height: 4px; margin-top: 4px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--sun) 62%, transparent);
+  }
   .drawer-head button {
     border: none; background: transparent; font-size: 22px; line-height: 1;
     color: var(--sub); cursor: pointer; padding: 2px 8px;
@@ -221,10 +256,11 @@
   @keyframes blink { 50% { opacity: 0; } }
   .src-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .src {
-    font-size: 14px; background: var(--tan-soft); color: #8a5f1f; border-radius: 999px;
-    padding: 5px 13px; cursor: pointer; border: none;
+    font-size: 14px; background: var(--accent-soft); color: var(--accent-deep);
+    border: 1.5px solid #cfe2f2; border-radius: 999px;
+    padding: 5px 13px; cursor: pointer;
   }
-  .src:hover { background: #f3e0bf; }
+  .src:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 
   /* 小测 */
   .quiz-item { border-top: 2px dashed var(--line); padding: 12px 0; }
@@ -309,7 +345,8 @@
 <body>
 <header>
   <img class="brand" src="/static/assets/owl.png" alt="咕咕">
-  <h1>纸书智伴</h1>
+  <h1>PagePal</h1>
+  <span class="tagline">和咕咕一起读</span>
   <div class="right">
     <select id="book-select"><option value="">加载中…</option></select>
     <a href="/">← 书架</a>

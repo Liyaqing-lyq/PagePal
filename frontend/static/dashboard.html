@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PagePal · 纸书智伴 — 系统总览</title>
+<title>PagePal — 系统总览</title>
 <style>
   :root {
     --bg: #fbf4e8;
@@ -22,6 +22,9 @@
   body {
     background-color: var(--bg);
     background-image: var(--paper),
+      radial-gradient(560px 380px at 6% 10%, rgba(94, 151, 201, .10), transparent 70%),
+      radial-gradient(640px 430px at 96% 18%, rgba(245, 195, 86, .15), transparent 70%),
+      radial-gradient(760px 520px at 50% 110%, rgba(229, 174, 126, .12), transparent 72%),
       radial-gradient(1100px 620px at 50% -8%, rgba(255, 251, 240, .9), rgba(255, 251, 240, 0) 62%);
     color: var(--ink);
     font-family: "Yuanti SC", "YouYuan", "幼圆", "PingFang SC",
@@ -31,8 +34,12 @@
   }
   header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
   header .brand { width: 52px; height: 48px; object-fit: contain; }
-  header h1 { font-size: 24px; letter-spacing: 3px; }
-  header h1 span { color: var(--accent); }
+  header h1 {
+    font-size: 27px; letter-spacing: 1px; font-weight: 800;
+    background: linear-gradient(92deg, var(--accent-deep) 0%, var(--accent) 40%, var(--tan) 72%, #e3a93c 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  header h1 span { -webkit-text-fill-color: transparent; }
   header .ver { color: var(--sub); font-size: 13px; }
   header .dot { margin-left: auto; font-size: 13px; color: var(--sub); }
   header .dot i {
@@ -71,10 +78,13 @@
   .book:last-child { border-bottom: none; }
   .book .icon {
     width: 34px; height: 44px; border-radius: 3px; flex: none;
-    background: linear-gradient(150deg, var(--accent), #b9772a);
+    background: linear-gradient(150deg, var(--accent), var(--accent-deep));
     color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center;
     writing-mode: vertical-rl; letter-spacing: 2px;
   }
+  /* 每本书一个糖色书脊：蓝 / 橘 / 黄轮着来 */
+  .book:nth-child(3n+2) .icon { background: linear-gradient(150deg, var(--tan), #c9834a); }
+  .book:nth-child(3n+3) .icon { background: linear-gradient(150deg, var(--sun), #e3a93c); }
   .book .meta { flex: 1; }
   .book .meta b { font-size: 14px; display: block; }
   .book .meta small { color: var(--sub); font-size: 12px; }
@@ -172,7 +182,7 @@
 <body>
 <header>
   <img class="brand" src="/static/assets/owl.png" alt="咕咕">
-  <h1>纸书<span>智伴</span></h1>
+  <h1>Page<span>Pal</span></h1>
   <span class="ver">书架 · 给家长的控制台</span>
   <a href="/read.html" style="margin-left:18px;font-size:15px;color:var(--accent);text-decoration:none;">和咕咕一起读 →</a>
   <span class="dot"><i id="conn-dot"></i><span id="conn-text">连接中…</span></span>

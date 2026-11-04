@@ -2,7 +2,9 @@
 对外暴露的接口与旧版（story_tts_server）保持路径兼容，前端无感迁移。"""
 
 import asyncio
+import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -13,8 +15,9 @@ from typing import Optional
 from urllib.parse import quote
 
 from fastapi import FastAPI, UploadFile, File, HTTPException, Request
-from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
+from fastapi.responses import StreamingResponse, FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from backend import config
 from backend.orchestrator.trace import TraceBus, get_bus
@@ -26,6 +29,131 @@ store = Store(config.DATA_DIR)
 
 _FRONTEND = Path(__file__).parent.parent / "frontend" / "static"
 app.mount("/static", StaticFiles(directory=str(_FRONTEND)), name="static")
+
+# ---------------- 演示口令门（公开链接防刷额度） ----------------
+# .env 里设置 DEMO_PASSWORD 后启用；本地开发不设即无感。
+# 陌生人打开链接先看到一张童趣口令页，输对口令种 HttpOnly Cookie 才放行。
+
+DEMO_PASSWORD = (os.environ.get("DEMO_PASSWORD") or "").strip()
+
+
+def _gate_token() -> str:
+    """Cookie 里存口令的哈希，不存明文。"""
+    return hashlib.sha256(("pp:" + DEMO_PASSWORD).encode()).hexdigest()
+
+
+def _gate_ok(request: Request) -> bool:
+    return (not DEMO_PASSWORD) or request.cookies.get("pp_gate") == _gate_token()
+
+
+_GATE_HTML = """<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PagePal · 请输入演示口令</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: "Yuanti SC", "YouYuan", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f6eedb;
+    background-image:
+      radial-gradient(560px 380px at 8% 12%, rgba(94,151,201,.12), transparent 70%),
+      radial-gradient(640px 430px at 94% 20%, rgba(245,195,86,.18), transparent 70%);
+  }
+  .card {
+    width: min(400px, 92vw); text-align: center; padding: 34px 30px 30px;
+    background: #fffdf8;
+    border: 2.5px dashed #dcc79c; border-width: 2.5px 2px 3px 2px;
+    border-radius: 26px 18px 28px 20px / 20px 28px 18px 26px;
+    box-shadow: inset 0 2px 0 rgba(255,252,244,.9),
+                0 2px 0 rgba(120,90,40,.12),
+                0 26px 44px -16px rgba(120,90,40,.3);
+    transform: rotate(-1deg);
+  }
+  img { width: 170px; }
+  h1 { font-size: 26px; color: #4b3a28; margin: 8px 0 4px; }
+  p  { font-size: 15px; color: #9a8b78; margin-bottom: 18px; line-height: 1.7; }
+  input {
+    width: 100%; padding: 12px 14px; font-size: 17px; text-align: center;
+    border: 2px solid #ead9bd; border-radius: 14px; outline: none;
+    background: #fffefb; color: #4b3a28; letter-spacing: 2px;
+  }
+  input:focus { border-color: #5e97c9; }
+  button {
+    width: 100%; margin-top: 12px; padding: 12px; font-size: 16px; font-weight: 700;
+    color: #fff; background: #5e97c9; border: none; border-radius: 14px; cursor: pointer;
+  }
+  button:hover { background: #3f79ab; }
+  .tip { margin-top: 14px; font-size: 12.5px; color: #b9a98f; }
+  .card.shake { animation: shake .4s; }
+  @keyframes shake { 0%,100%{transform:rotate(-1deg)} 25%{transform:rotate(-1deg) translateX(-7px)}
+                     75%{transform:rotate(-1deg) translateX(7px)} }
+  .err { color: #d9776b; font-size: 13.5px; height: 20px; margin-top: 8px; }
+</style></head>
+<body>
+<div class="card" id="card">
+  <img src="/static/assets/owl-crayon.png" alt="咕咕">
+  <h1>PagePal</h1>
+  <p>这里是咕咕的绘本小屋。<br>请输入演示口令，我讲给你听～</p>
+  <input id="pw" type="password" placeholder="演示口令" autofocus>
+  <div class="err" id="err"></div>
+  <button onclick="go()">进入绘本小屋</button>
+  <div class="tip">口令找 PagePal 的主人要哦</div>
+</div>
+<script>
+async function go() {
+  const card = document.getElementById("card"), err = document.getElementById("err");
+  try {
+    const r = await fetch("/api/gate", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pass: document.getElementById("pw").value }) });
+    if (r.ok) { location.href = "/"; return; }
+  } catch (e) {}
+  err.textContent = "口令不对哦，再想想？";
+  card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+}
+document.getElementById("pw").addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+</script>
+</body></html>"""
+
+
+class DemoGateMiddleware(BaseHTTPMiddleware):
+    """没过口令：页面请求给口令页，接口请求给 401。"""
+
+    async def dispatch(self, request, call_next):
+        if not DEMO_PASSWORD or _gate_ok(request):
+            return await call_next(request)
+        p = request.url.path
+        if p.startswith("/static") or p.startswith("/favicon") or p == "/api/gate":
+            return await call_next(request)     # 口令页要用静态素材，口令提交本身要放行
+        if p.startswith("/api/"):
+            return JSONResponse({"detail": "请先输入演示口令"}, status_code=401)
+        return HTMLResponse(_GATE_HTML, status_code=401)
+
+
+app.add_middleware(DemoGateMiddleware)
+
+
+@app.post("/api/gate")
+async def gate_submit(request: Request):
+    if not DEMO_PASSWORD:
+        return {"ok": True}
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if (body or {}).get("pass", "").strip() == DEMO_PASSWORD:
+        resp = JSONResponse({"ok": True})
+        resp.set_cookie("pp_gate", _gate_token(), max_age=7 * 24 * 3600,
+                        httponly=True, samesite="lax")
+        return resp
+    return JSONResponse({"ok": False, "detail": "口令不对"}, status_code=401)
+
+
+@app.get("/api/gate")
+def gate_status(request: Request):
+    return {"ok": _gate_ok(request), "required": bool(DEMO_PASSWORD)}
+
 
 # 导入任务登记（book_id -> 状态），冷链路在后台线程跑，进度走 SSE
 _jobs: dict = {}

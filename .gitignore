@@ -27,3 +27,6 @@ tmp_*/
 
 data/voices.json
 data/voices/
+
+# 部署包产物
+pagepal-deploy-*.zip

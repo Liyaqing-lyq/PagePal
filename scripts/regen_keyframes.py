@@ -50,17 +50,25 @@ def load_captions(bid: str) -> dict:
     return {s["page_no"]: s.get("caption", "") for s in json.loads(p.read_text(encoding="utf-8"))}
 
 
-def regen(bid: str, chain: bool = True) -> str:
+def regen(bid: str, chain: bool = True, only=None) -> str:
     out = config.OUTPUT_DIR / bid
     pages = load_pages(bid)
     if not pages:
         return "无 structured/page_*.json，跳过"
+    if only:
+        pages = [p for p in pages if p.page_no in only]
     cards = character_card.load_cards(bid)
     caps = load_captions(bid)
 
     kept = out / "keyframes_bak"
     kept.mkdir(exist_ok=True)
     rows, prev = [], None
+    if only and chain:
+        # 只重画其中几页时，用前一页已经画好的关键帧接上"连戏"，别从零开始
+        first = min(p.page_no for p in pages)
+        seed = out / "keyframes" / f"p{first - 1:03d}_a0.png"
+        if first > 1 and seed.exists():
+            prev = seed
     for page in pages:
         src = out / "keyframes" / f"p{page.page_no:03d}_a0.png"
         if src.exists():
@@ -83,12 +91,17 @@ def regen(bid: str, chain: bool = True) -> str:
 def main():
     ids = [a for a in sys.argv[1:] if not a.startswith("--")]
     chain = "--no-chain" not in sys.argv
+    only = None
+    for i, a in enumerate(sys.argv):
+        if a == "--only" and i + 1 < len(sys.argv):
+            only = {int(x) for x in sys.argv[i + 1].split(",") if x.strip()}
+            ids = [x for x in ids if x != sys.argv[i + 1]]
     if not ids:
-        print("用法: python scripts/regen_keyframes.py [--no-chain] <book_id> [...]")
+        print("用法: python scripts/regen_keyframes.py [--no-chain] [--only 1,3] <book_id> [...]")
         return
     for bid in ids:
         print(f"=== {bid} ===")
-        print(regen(bid, chain=chain))
+        print(regen(bid, chain=chain, only=only))
 
 
 if __name__ == "__main__":

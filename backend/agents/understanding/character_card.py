@@ -70,7 +70,14 @@ def _crop_regions(book_id: str, pages: List[PageData], out_dir: Path) -> dict:
             if box[2] - box[0] < 16 or box[3] - box[1] < 16:
                 continue
             crop_path = out_dir / f"ref_{region.name}_{page.page_no}.jpg"
-            img.crop(box).save(crop_path, quality=92)
+            crop = img.crop(box)
+            # 简笔画页面里角色只有百来像素，缩略图直接喂给模型等于让它自由发挥。
+            # 统一放大到短边至少 200px（只做插值，不引入新信息，但清晰度够用）。
+            if min(crop.size) < 200:
+                scale = 200 / min(crop.size)
+                crop = crop.resize((int(crop.width * scale), int(crop.height * scale)),
+                                   Image.LANCZOS)
+            crop.save(crop_path, quality=92)
             crops.setdefault(region.name, []).append((crop_path, page.page_no))
     return crops
 

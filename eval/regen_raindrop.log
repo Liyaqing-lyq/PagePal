@@ -1,4 +1,0 @@
-=== test_raindrop ===
-C:\Users\85984\WorkBuddy\2026-10-30-13-31-04\pagepal\scripts\regen_keyframes.py:37: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
-  px = list(strip.getdata())
-重绘完成：P1 黑带 0%→0%；P2 黑带 0%→0%

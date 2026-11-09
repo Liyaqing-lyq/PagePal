@@ -10,16 +10,29 @@ from backend.config import *
 
 
 # 拟人景物表情护栏。注意：扩散模型对"禁止/不要"这类否定句几乎免疫，
-# 必须用正向描述（"月亮是干净的弯月，没有脸"）才能压住诡异谷效应。
+# 而且提示词里出现的名词本身就会变成画面内容——早先这里写着"只有小熊等动物角色
+# 可以有小脸"，结果画小孩的书里凭空多出一只小熊。所以只做正向描述，不点动物。
 FACE_GUARD = (
-    "重要：月亮、太阳、星星、云朵、船等景物全部不画脸——没有眼睛、没有嘴巴、"
-    "没有眉毛鼻子，月亮就是一轮干净的橙黄色弯月，表面最多有简单的环形山斑点；"
-    "只有小熊等动物角色可以有一张简笔画风格的可爱小脸，眼睛是两个小黑点。"
+    "景物只画形状、不画表情：月亮是一轮干净的弯月，太阳是暖色圆盘，"
+    "云朵是纯白的棉花团，星星是小黄点，山和树只画轮廓与色块。"
+    "画面里只出现故事情节写到的角色，角色的五官用简笔画处理。"
+)
+# 人物比例护栏：模型拿到一张只剩头肩的小裁片做底，会把头放大到占满画布。
+# 这一句是正向约束，必须和"用整页原图当底"配合才稳。
+BODY_GUARD = (
+    "人物按正常儿童比例来画：头身比约 1:4，画全身或大半身，头不能放大；"
+    "五官简洁童趣（圆点眼睛、小弧线嘴巴），不画长睫毛、雀斑、写实高光或成人化妆容；"
+    "道具与服装的颜色沿用本页原图的配色，不要换色（原图是红气球就画红气球）。"
 )
 # 扩散模型（Kolors 等）的负向提示词：与 FACE_GUARD 配合，双保险
 FACE_NEGATIVE = (
     "realistic eyeball, pupil, teeth, creepy face, uncanny, "
     "moon with human face, photorealistic eyes, 恐怖, 诡异, 写实眼球, 牙齿, "
+    # 大头娃娃 / 比例失调：小裁片放大的典型后果
+    "oversized head, giant head, bobblehead, chibi proportions, "
+    "disproportionate body, tiny body, 大头娃娃, 头大身子小, 比例失调, 头身比失调, "
+    "long eyelashes, freckles, realistic face, adult makeup, "
+    "长睫毛, 雀斑, 写实五官, 成人妆容, "
     "text, letters, words, watermark, caption box, 文字, 字幕, 文字框, "
     "pseudo text, gibberish characters, fake letters, calligraphy strokes, "
     "乱码, 假字, 伪文字, 印章, 题字, "
@@ -84,9 +97,11 @@ class OpenAIImageGenerator:
 1. {style_prompt}
 2. 画面要充满童趣，色彩明亮柔和
 3. {FACE_GUARD}
-4. 背景要精致细腻，有氛围感
+4. {BODY_GUARD}
+5. 同一本绘本里各页画的是同一个主角（发型、服装、体型前后一致）
+6. 背景要精致细腻，有氛围感
 {f"角色外观约束：{role_hint}" if role_hint else ""}
-{"5. 注意保持人物面容以及故事风格与上一张图像的一致性" if prev_image_base64 else ""}
+{f"7. 注意保持人物面容、服装与故事风格与上一张图像的一致性" if prev_image_base64 else ""}
 
 最后再强调一遍：{FACE_GUARD}
 """
@@ -210,25 +225,31 @@ class SiliconFlowImageGenerator:
         session_dir = params.get("session_dir")
         style_prompt = params.get("style_prompt", "温馨可爱的吉卜力画风")
         role_hint = params.get("role_hint", "")
+        palette_hint = params.get("palette_hint", "")
+        strength = float(params.get("strength") or 0.65)
 
         prompt = (f"儿童绘本插画，{style_prompt}，色彩明亮柔和，充满童趣。{FACE_GUARD}"
                   f"整幅画面铺满，不要分栏、不要边框、不要黑边或黑块。"
+                  f"{BODY_GUARD}"
+                  f"同一本绘本里各页画的是同一个主角，发型、服装、体型、配色前后一致。"
                   f"场景：{scene or story_title}。{f'角色外观：{role_hint}。' if role_hint else ''}"
+                  f"{f'本页配色（沿用原图）：{palette_hint}。' if palette_hint else ''}"
                   f"情节：{story_text}。相邻的角色和道具要有接触关系"
                   f"（手持、牵着、坐在上面都要画出来，不要悬空断开）。"
                   f"画面中不要出现任何文字、字幕、印章或文字框；"
                   # 初始化图上若还有版面痕迹，模型爱画"看着像字但读不出来的假字"
                   f"也不要画任何像字的笔画、乱码或装饰性假字，留白处就画成干净的底色或图案。"
-                  f"再次强调：{FACE_GUARD}")
+                  f"再次强调：{BODY_GUARD}{FACE_GUARD}")
 
         payload = {"model": self.model, "prompt": prompt,
                    "image_size": "1024x1024", "batch_size": 1,
                    "num_inference_steps": 25, "guidance_scale": 7.5,
                    "negative_prompt": FACE_NEGATIVE}
         if prev_image_b64:
-            # 图生图：以原图/角色卡参考图为底，约束画风与角色一致性
+            # 图生图：以原页整图（或上一页关键帧）为底，约束画风、角色与配色一致性。
+            # 底图越接近"整页"，比例和配色就越不会被改坏；strength 由调用方按底图类型给。
             payload["image"] = f"data:image/png;base64,{prev_image_b64}"
-            payload["strength"] = 0.65
+            payload["strength"] = strength
 
         try:
             resp = requests.post(self.url, headers=self.headers,

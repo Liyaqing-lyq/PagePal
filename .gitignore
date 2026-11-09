@@ -30,3 +30,6 @@ data/voices/
 
 # 部署包产物
 pagepal-deploy-*.zip
+
+# 评测与重跑日志（临时产物，不入库）
+eval/*.log

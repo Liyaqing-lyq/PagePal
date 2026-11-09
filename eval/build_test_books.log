@@ -1,4 +1,0 @@
-
-===== 小刺猬的伞 (test_hedgehog) 3 页 =====
-[ok] 小刺猬的伞: {'book_id': 'test_hedgehog', 'pages': 3, 'segments': 3, 'cost_s': 222.0, 'out_dir': 'C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\test_hedgehog', 'trace_id': '53ff85d66cc2'}
-[time] 小刺猬的伞: 222.4s

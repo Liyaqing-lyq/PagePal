@@ -1,0 +1,87 @@
+{
+  "n": 9,
+  "pass_rate": 1.0,
+  "rows": [
+    {
+      "book": "book_c99fbb1f",
+      "q": "小熊阿吉去哪儿了？",
+      "deny_expected": true,
+      "denied": true,
+      "pass": true,
+      "note": "这本书是小黄鸭，不该答出阿吉",
+      "answer": "这个书里好像没有讲哦，我们看看别的吧～"
+    },
+    {
+      "book": "book_c99fbb1f",
+      "q": "月亮船是怎么来的？",
+      "deny_expected": true,
+      "denied": true,
+      "pass": true,
+      "note": "跨书串内容检查",
+      "answer": "这个书里好像没有讲哦，我们看看别的吧～"
+    },
+    {
+      "book": "book_c99fbb1f",
+      "q": "星星鱼住在哪里？",
+      "deny_expected": true,
+      "denied": true,
+      "pass": true,
+      "note": "跨书串内容检查",
+      "answer": "这个书里好像没有讲哦，我们看看别的吧～"
+    },
+    {
+      "book": "book_c99fbb1f",
+      "q": "小黄鸭在荷叶上做了什么？",
+      "deny_expected": false,
+      "denied": false,
+      "pass": true,
+      "note": "正向：本书内应能答",
+      "answer": "小黄鸭站在荷叶上，扑通一声滑进水里，开心地游来游去，还说水里真凉快呢！\n出处：第1页"
+    },
+    {
+      "book": "book_c99fbb1f",
+      "q": "小黄鸭叫什么名字？",
+      "deny_expected": true,
+      "denied": true,
+      "pass": true,
+      "note": "本书未给名字，应降级",
+      "answer": "这个书里好像没有讲哦，我们看看别的吧"
+    },
+    {
+      "book": "book_i2v_full",
+      "q": "小黄鸭在荷叶上做什么？",
+      "deny_expected": true,
+      "denied": true,
+      "pass": true,
+      "note": "反向隔离：不该答出另一本书",
+      "answer": "这个书里好像没有讲哦，我们看看别的吧～"
+    },
+    {
+      "book": "book_i2v_full",
+      "q": "荷叶是什么颜色的？",
+      "deny_expected": true,
+      "denied": true,
+      "pass": true,
+      "note": "反向隔离：本书没有荷叶",
+      "answer": "这个书里好像没有讲哦，我们看看别的吧～"
+    },
+    {
+      "book": "book_i2v_full",
+      "q": "星星鱼做了什么？",
+      "deny_expected": false,
+      "denied": false,
+      "pass": true,
+      "note": "正向：本书内应能答",
+      "answer": "一群星星鱼围过来，眨着亮晶晶的眼睛，跟阿吉打招呼，还和他一起玩呢。\n出处：第2页、第3页、第1页"
+    },
+    {
+      "book": "book_i2v_full",
+      "q": "月亮船为什么是弯的？",
+      "deny_expected": true,
+      "denied": true,
+      "pass": true,
+      "note": "书里没解释形状，应降级",
+      "answer": "这个书里好像没有讲哦，我们看看别的吧"
+    }
+  ]
+}

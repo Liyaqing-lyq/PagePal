@@ -1196,7 +1196,7 @@ class SiliconFlowVideoGenerator:
     """
 
     def __init__(self, base_url, api_key, model="Wan-AI/Wan2.2-I2V-A14B",
-                 poll_interval=10, max_wait_s=2400, verbose=True):
+                 poll_interval=10, max_wait_s=300, verbose=True):
         self.base = base_url.rstrip("/")
         # 兼容两种端点写法：带 /v1 前缀的 base（https://x/v1）或根地址（https://x）
         self.api_root = self.base if self.base.endswith("/v1") else self.base + "/v1"
@@ -1311,5 +1311,5 @@ def create_video_generator(base_url, api_key, model):
     if "siliconflow" in base_url.lower():
         # 图生视频排队时间长（实测单条 30 分钟左右），等待上限放宽
         return SiliconFlowVideoGenerator(base_url, api_key, model,
-                                         max_wait_s=int(os.environ.get("VIDEO_MAX_WAIT_S", "2400")))
+                                         max_wait_s=int(os.environ.get("VIDEO_MAX_WAIT_S", "300")))
     return VideoGenerator(base_url, api_key, model)

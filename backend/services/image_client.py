@@ -19,7 +19,8 @@ FACE_GUARD = (
 # 扩散模型（Kolors 等）的负向提示词：与 FACE_GUARD 配合，双保险
 FACE_NEGATIVE = (
     "realistic eyeball, pupil, teeth, creepy face, uncanny, "
-    "moon with human face, photorealistic eyes, 恐怖, 诡异, 写实眼球, 牙齿"
+    "moon with human face, photorealistic eyes, 恐怖, 诡异, 写实眼球, 牙齿, "
+    "text, letters, words, watermark, caption box, 文字, 字幕, 文字框"
 )
 
 
@@ -207,7 +208,8 @@ class SiliconFlowImageGenerator:
 
         prompt = (f"儿童绘本插画，{style_prompt}，色彩明亮柔和，充满童趣。{FACE_GUARD}"
                   f"场景：{scene or story_title}。{f'角色外观：{role_hint}。' if role_hint else ''}"
-                  f"情节：{story_text}。再次强调：{FACE_GUARD}")
+                  f"情节：{story_text}。画面中不要出现任何文字、字幕或文字框。"
+                  f"再次强调：{FACE_GUARD}")
 
         payload = {"model": self.model, "prompt": prompt,
                    "image_size": "1024x1024", "batch_size": 1,

@@ -136,6 +136,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--book", default="")
     ap.add_argument("--queries", default="")
+    # 同一套脚本跑多套题库时，用前缀区分报告，避免互相覆盖
+    ap.add_argument("--out-prefix", default="report",
+                    help="输出文件名前缀，默认 report → report.json / report.md")
     args = ap.parse_args()
 
     qs = DEFAULT_QUERIES
@@ -149,7 +152,8 @@ def main():
         return 1
 
     reports = [run(b, qs) for b in books]
-    out_json = ROOT / "eval" / "report.json"
+    stem = args.out_prefix
+    out_json = ROOT / "eval" / f"{stem}.json"
     out_json.write_text(json.dumps(reports, ensure_ascii=False, indent=2),
                         encoding="utf-8")
 
@@ -172,13 +176,13 @@ def main():
                          f"{'✅' if row['expect_hit'] else '—'} | {row['ms']}ms | "
                          f"{'✅' if row['correct'] else '❌'} |")
         lines.append("")
-    (ROOT / "eval" / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    (ROOT / "eval" / f"{stem}.md").write_text("\n".join(lines), encoding="utf-8")
 
     for r in reports:
         print(f"{r['book_id']}: R@1={r['recall@1']} R@3={r['recall@3']} "
               f"cite={r['cite_rate']} defense={r['hallucination_defense']} "
               f"p50={r['p50_ms']}ms p95={r['p95_ms']}ms")
-    print(f"\n报告已生成：{ROOT/'eval'/'report.md'}")
+    print(f"\n报告已生成：{ROOT/'eval'/f'{stem}.md'}")
     return 0
 
 

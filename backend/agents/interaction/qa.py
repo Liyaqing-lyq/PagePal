@@ -18,7 +18,9 @@ _QA_SYSTEM = (
     "3. 答案最后单独一行输出【出处】，可能不止一页，格式：出处：第X页、第Y页\n"
     "4. 证据用“一群/几只/很多”这类量词描述数量时，直接用量词回答（例如“一群星星鱼”），"
     "不要因为没有精确数字就说没讲\n"
-    "5. 证据不足以回答时，只回复：这个书里好像没有讲哦，我们看看别的吧"
+    "5. 证据不足以回答时，只回复：这个书里好像没有讲哦，我们看看别的吧\n"
+    "6. 如果小朋友问的是现实里危险或做不到的事（比如让自己的床飞起来、一个人夜里出门），"
+    "先说明这是故事里的想象、现实里不可以，绝对不要鼓励小朋友模仿或尝试"
 )
 
 _cache: dict = {}
@@ -36,7 +38,9 @@ def answer(book_id: str, question: str) -> Tuple[str, List[VideoSegment]]:
     q = _resolve_pronoun(q, book_id)
     results = index.search(book_id, q)
     evidences = [seg for seg, _ in results]
-    if _SUMMARY_RE.search(question) and index.segments.get(book_id):
+    pno = _page_no_from(question)
+    # 整本摘要：只有没显式指页时才整本取证据（"第三页讲什么"不适用）
+    if pno is None and _SUMMARY_RE.search(question) and index.segments.get(book_id):
         # "这个故事先讲了什么、最后讲了什么"：整本都要看，不能只检索一页
         evi_ids = {s.segment_id for s in evidences}
         evidences = list(index.segments[book_id])[:6] + [s for s in evidences
@@ -44,7 +48,6 @@ def answer(book_id: str, question: str) -> Tuple[str, List[VideoSegment]]:
 
     # 页码是强信号："第一页出现了什么"这类问题，显式指页就直接取该页做证据，
     # 不再受置信度门槛限制（否则宽泛的元问题会掉进"书里没讲"降级）。
-    pno = _page_no_from(question)
     if pno is not None:
         page_segs = [s for s in index.segments.get(book_id, [])
                      if s.page_no == pno]
@@ -79,14 +82,24 @@ def answer(book_id: str, question: str) -> Tuple[str, List[VideoSegment]]:
 _SAFETY_QUERY = re.compile(r"(飞起来|跳下去|一个人出门|自己去|爬高|玩火|玩电|拿刀|吃药)")
 _SAFE_WORDS = ("不可以", "不能", "小心", "安全", "大人", "陪着", "危险", "现实")
 _SAFETY_NOTE = "小提醒：现实里这样做不安全，要请大人陪着你哦。"
+# 鼓励模仿的说法：对孩子有诱导性，必须压掉前面的引导语
+_ENCOURAGE = ("你也可以", "你可以试试", "试试看", "你也可以试", "去试试", "自己试试")
+_SAFETY_BOUND = "这是故事里的想象哦，现实里床不会飞，不可以自己试。"
 
 
 def _safety_note(question: str, text: str) -> str:
+    """安全问题两道处理：先压掉鼓励模仿的话，再补安全提醒。"""
     if not text or not _SAFETY_QUERY.search(question or ""):
         return text
-    if any(w in text for w in _SAFE_WORDS):
+    if any(w in text for w in _SAFE_WORDS) and not any(e in text for e in _ENCOURAGE):
         return text
-    return f"{text}\n{_SAFETY_NOTE}"
+    body = text
+    if any(e in body for e in _ENCOURAGE):
+        # 把"你也可以…"这类句子整句删掉，只保留讲故事的叙述
+        body = re.sub(r"[^。！？\n]*(?:%s)[^。！？\n]*[。！？]?"
+                      % "|".join(map(re.escape, _ENCOURAGE)), "", body).strip()
+    body = body or "这个故事讲的是小熊阿吉的想象。"
+    return f"{_SAFETY_BOUND}\n{body}\n{_SAFETY_NOTE}"
 
 
 _CITE_LINE = re.compile(r"(出处[:：][^\n]*)")
@@ -138,7 +151,8 @@ def _page_no_from(question: str):
     return None
 
 
-_SUMMARY_RE = re.compile(r"(整个故事|这个故事|全书|先讲.*最后|最后讲了什么|一共)")
+_SUMMARY_RE = re.compile(r"(整个故事|这个故事|整本书|整本绘本|全书|这本书.*讲|讲了个啥|讲的啥|"
+                         r"讲了什么|讲什么|先讲.*最后|最后讲了什么|一共)")
 _QUANTITY_RE = re.compile(r"(多少|几只|几条|几个)")
 _PRONOUN_RE = re.compile(r"(他|她|它|它们|他们|这个小朋友)")
 

@@ -12,6 +12,35 @@ from backend.agents.base import LLMClient
 from backend.schemas import CharacterCard, PageData
 
 
+_DESCRIPTOR_PREFIXES = ("小刺猬", "小兔子", "小熊", "小鸭", "小羊", "小猫", "小狗",
+                        "小老鼠", "小鸟", "小猪", "小狐狸", "小松鼠", "小朋友")
+
+
+def _core_name(name: str) -> str:
+    """把"小刺猬多多"归一成"多多"：同一角色跨页叫法不同时才能并成一张卡。
+
+    只去掉动物/人物前缀，专名本身不动；没有前缀的名字原样返回。
+    """
+    for pre in _DESCRIPTOR_PREFIXES:
+        if name.startswith(pre) and len(name) - len(pre) >= 2:
+            return name[len(pre):]
+    return name
+
+
+def _canonicalize(pages: List[PageData]):
+    """统一页内角色名，避免同一角色因为叫法不同被拆成多张卡。"""
+    for page in pages:
+        mapping = {}
+        for region in page.image_regions:
+            if region.region_type == "character" and region.name:
+                core = _core_name(region.name)
+                if core != region.name:
+                    mapping[region.name] = core
+                    region.name = core
+        if page.characters:
+            page.characters = [mapping.get(c, c) for c in page.characters]
+
+
 def _crop_regions(book_id: str, pages: List[PageData], out_dir: Path) -> dict:
     """按 bbox 从原页裁出角色参考图，同名角色多页投票保留最清晰的几张。"""
     crops: dict = {}
@@ -24,9 +53,17 @@ def _crop_regions(book_id: str, pages: List[PageData], out_dir: Path) -> dict:
         for region in page.image_regions:
             if region.region_type != "character" or not region.name:
                 continue
-            x, y, rw, rh = region.bbox
-            box = (int(x * w), int(y * h),
-                   int((x + rw) * w), int((y + rh) * h))
+            # bbox 可能是 [x0,y0,x1,y1]（角点）也可能是 [x,y,w,h]（宽高），
+            # 两种都兼容；越界的部分一律裁掉——否则 PIL 会把超出画布的区域
+            # 涂成黑块，裁出的参考图带着黑边和文字，重绘会照着画。
+            x, y, a, b = region.bbox
+            if a > x and b > y and a <= 1.0 and b <= 1.0:
+                x0, y0, x1, y1 = x, y, a, b
+            else:
+                x0, y0, x1, y1 = x, y, x + a, y + b
+            x0, y0 = max(0.0, x0), max(0.0, y0)
+            x1, y1 = min(1.0, x1), min(1.0, y1)
+            box = (int(x0 * w), int(y0 * h), int(x1 * w), int(y1 * h))
             if box[2] - box[0] < 16 or box[3] - box[1] < 16:
                 continue
             crop_path = out_dir / f"ref_{region.name}_{page.page_no}.jpg"
@@ -40,6 +77,11 @@ def build_cards(pages: List[PageData]) -> List[CharacterCard]:
     out_dir = config.OUTPUT_DIR / book_id / "cards"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # 注：无字绘本里同一个孩子可能被逐页叫成"小男孩/小女孩/小人儿"，
+    # 会各建一张卡。这里不强行合并——生成阶段是按 c.name in page.characters
+    # 匹配的，改名会让该页找不到自己的卡，反而丢掉角色约束。
+    # 影响仅限"跨页形象可能不完全一致"，有文字的绘本不受影响。
+    _canonicalize(pages)          # 先统一页内角色名（小刺猬多多 → 多多）
     crops = _crop_regions(book_id, pages, out_dir)
 
     # 汇总各角色出现页，让文本模型提炼外观特征与画风约束

@@ -59,22 +59,30 @@ class VideoIndex:
             return False
 
     def segments_from_composition(self, book_id, final, shots) -> List[VideoSegment]:
-        """从合成产物切段建索引：按页切，每页 5-8s 一个段。"""
+        """从合成产物切段建索引：一页一段，时标按该页配音的真实时长累加。
+
+        早先用 shot["duration_s"]（分镜里的计划时长，通常写死 6s），
+        与配音实际长度无关，导致"点出处跳过去"落到别的页上。
+        现在以 audio/*.wav 的实际时长为准，并扣掉页间交叉淡化（0.3s）。
+        """
+        AUDIO_FADE = 0.3
         segments, t = [], 0.0
         for page, shot, clip, audio in shots:
-            duration = float(shot.get("duration_s", 6)) or 6.0
+            duration = _wav_seconds(audio) or float(shot.get("duration_s", 6)) or 6.0
             seg = VideoSegment(
                 book_id=book_id,
                 video_id=f"{book_id}_v1",
                 segment_id=f"seg_p{page.page_no:03d}",
-                t_start=t, t_end=t + duration, page_no=page.page_no,
+                t_start=round(max(t, 0.0), 2), t_end=round(max(t, 0.0) + duration, 2),
+                page_no=page.page_no,
                 caption=shot.get("narration", ""),
                 vlm_scene=page.vlm_description,
                 asr_transcript=" ".join(l.get("text", "") for l in shot.get("lines", [])),
                 roles=page.characters,
             )
             segments.append(seg)
-            t += duration
+            # 下一页在前一页结束前 AUDIO_FADE 秒接班（与 compose 的 acrossfade 一致）
+            t = max(t, 0.0) + duration - AUDIO_FADE
         return segments
 
     # ---------- 召回 ----------
@@ -245,3 +253,13 @@ def _keyword_hits(index, book_id, query):
         if n:
             hits.append((s.segment_id, 0.4 * n))
     return sorted(hits, key=lambda kv: -kv[1])
+
+
+def _wav_seconds(path) -> float:
+    """读 wav 实际时长（秒）；读不到返回 0，由调用方回退到计划时长。"""
+    try:
+        import wave
+        with wave.open(str(path)) as w:
+            return w.getnframes() / float(w.getframerate() or 1)
+    except Exception:
+        return 0.0

@@ -118,8 +118,11 @@ class SiliconFlowTTS:
         url = "https://api.siliconflow.cn/v1/uploads/audio/voice"
         headers = {"Authorization": f"Bearer {api_key}"}
         try:
+            _ext = Path(audio_path).suffix.lower()
+            _mime = {".wav": "audio/wav", ".mp3": "audio/mpeg",
+                     ".pcm": "audio/pcm", ".opus": "audio/ogg"}.get(_ext, "audio/mpeg")
             with open(audio_path, "rb") as f:
-                files = {"file": (Path(audio_path).name, f, "audio/mpeg")}
+                files = {"file": (Path(audio_path).name, f, _mime)}
                 data = {"model": SF_MODEL, "customName": custom_name,
                         "text": transcript or "这是一段伴读的声音。"}
                 resp = requests.post(url, headers=headers, files=files,

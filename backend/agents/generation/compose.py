@@ -10,8 +10,27 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 W, H, FPS = 1280, 720, 25
-_NORMALIZE = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
-              f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS},format=yuv420p")
+
+
+def _canvas_chain(fade_in: float = 0.0, fade_out: float = 0.0) -> str:
+    """把任意画幅的片段放进 1280x720 画布。
+
+    背景 = 自身放大裁切 + 高斯虚化，前景 = 等比完整保留居中。
+    早先用 pad 补黑边，方形/竖版片段两侧是纯黑，投屏时像"坏的"；
+    换成虚化底以后，画幅不一致也不露黑边，页面内容还完整。
+    """
+    chain = (
+        f"split=2[bg][fg];"
+        f"[bg]scale={W}:{H}:force_original_aspect_ratio=increase,"
+        f"crop={W}:{H},gblur=sigma=40[bgb];"
+        f"[fg]scale={W}:{H}:force_original_aspect_ratio=decrease[fgs];"
+        f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={FPS}"
+    )
+    if fade_in:
+        chain += f",fade=t=in:st=0:d={fade_in}"
+    if fade_out:
+        chain += f",fade=t=out:st={fade_out:.2f}:d=0.5"
+    return chain + ",format=yuv420p[v]"
 
 
 def merge(shots: List[Tuple], out_dir: Path, fade: bool = True,
@@ -64,13 +83,14 @@ def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, page_no: in
     dur = _wav_duration(audio) if has_audio else 0.0
 
     # 翻页转场：首尾黑场淡入淡出，时长按本页音轨算
-    vf = _NORMALIZE
+    fade_in, fade_out = 0.0, 0.0
     af = "anull"
     if fade and dur > 1.6:
-        vf += f",fade=t=in:st=0:d=0.5,fade=t=out:st={max(dur - 0.7, 0.6):.2f}:d=0.5"
+        fade_in, fade_out = 0.5, max(dur - 0.7, 0.6)
         af = f"afade=t=in:st=0:d=0.3,afade=t=out:st={max(dur - 0.5, 0.4):.2f}:d=0.4"
     elif fade:
-        vf += ",fade=t=in:st=0:d=0.3"
+        fade_in = 0.3
+    fc = _canvas_chain(fade_in, fade_out)
 
     cmd = [ffmpeg_exe(), "-y"]
     if has_audio:
@@ -78,9 +98,10 @@ def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, page_no: in
         cmd += ["-stream_loop", "-1", "-i", str(clip), "-i", str(audio)]
     else:
         cmd += ["-i", str(clip)]
-    cmd += ["-vf", vf, "-c:v", "libx264", "-preset", "fast", "-crf", "20"]
+    cmd += ["-filter_complex", fc, "-map", "[v]",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "20"]
     if has_audio:
-        cmd += ["-af", af, "-map", "0:v:0", "-map", "1:a:0",
+        cmd += ["-af", af, "-map", "1:a:0",
                 "-c:a", "aac", "-b:a", "128k", "-shortest"]
     else:
         cmd += ["-an", "-t", "5"]
@@ -153,6 +174,8 @@ def _concat_xfade(files: List, durs: List[float], target: Path,
     cmd += ["-filter_complex", ";".join(parts),
             "-map", v, "-map", a,
             "-c:v", "libx264", "-preset", "fast", "-crf", "20",
+            # 不指定的话 xfade 之后会输出 yuv444p，部分浏览器（Safari/旧版 Edge）放不了
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart",
             "-c:a", "aac", "-b:a", "128k", str(target)]
     try:
         subprocess.run(cmd, check=True, capture_output=True, timeout=900)

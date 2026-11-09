@@ -1,0 +1,47 @@
+[
+  {
+    "book_id": "test_hedgehog",
+    "pages": 3,
+    "pages_ok": 3,
+    "rows": [
+      {
+        "page": 1,
+        "ok": true,
+        "fails": [],
+        "skips": [],
+        "notes": [],
+        "stage": "merged",
+        "clip_dur": 10.08,
+        "res": "1280x720",
+        "wav_dur": 10.08
+      },
+      {
+        "page": 2,
+        "ok": true,
+        "fails": [],
+        "skips": [],
+        "notes": [],
+        "stage": "merged",
+        "clip_dur": 13.48,
+        "res": "1280x720",
+        "wav_dur": 11.51
+      },
+      {
+        "page": 3,
+        "ok": true,
+        "fails": [],
+        "skips": [],
+        "notes": [],
+        "stage": "merged",
+        "clip_dur": 17.16,
+        "res": "1280x720",
+        "wav_dur": 16.16
+      }
+    ],
+    "final_ok": true,
+    "final_note": "整本 37.6s vs 片段合计 40.7s",
+    "final_dur": 37.6,
+    "segments_ok": true,
+    "segments_note": ""
+  }
+]

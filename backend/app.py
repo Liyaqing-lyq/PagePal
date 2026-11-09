@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, Request
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -653,8 +653,8 @@ def bookshelf():
 
 
 @app.post("/api/voice/register")
-async def voice_register(file: UploadFile = File(...), name: str = "家长",
-                         transcript: str = ""):
+async def voice_register(file: UploadFile = File(...), name: str = Form("家长"),
+                         transcript: str = Form("")):
     """家长录一段声音注册伴读音色（创新点⑩）：上传参考音频换回音色 uri，
     uri 存进 data/voices.json，后续冷链路的旁白自动用这个音色。"""
     if not _endpoint_ready(config.voice_clone_tts_api_url):
@@ -665,6 +665,27 @@ async def voice_register(file: UploadFile = File(...), name: str = "家长",
     with open(src, "wb") as f:
         shutil.copyfileobj(file.file, f)
 
+    # 浏览器 MediaRecorder 录出来是 webm/ogg，平台克隆接口只认 wav/mp3/pcm/opus
+    # （实测 HTTP 400 code=20082）。统一先用 ffmpeg 转成 44.1k 单声道 wav，
+    # 并截取前 30 秒（符合平台"参考音频 8~30 秒"的建议）；ASR 也用同一段，
+    # 保证转写文本与上传音频逐字对齐（克隆质量的关键）。
+    import subprocess as _sp
+    from backend.services.media import ffmpeg_exe, ffmpeg_available
+    clone_src = src
+    if ffmpeg_available():
+        wav = src.with_suffix(".reg.wav")
+        try:
+            _sp.run([ffmpeg_exe(), "-y", "-i", str(src), "-t", "30",
+                     "-ar", "44100", "-ac", "1", str(wav)],
+                    check=True, capture_output=True, timeout=120)
+            if wav.exists() and wav.stat().st_size > 1024:
+                clone_src = wav
+        except Exception:
+            clone_src = src
+    if clone_src is src and not str(src).lower().endswith((".wav", ".mp3", ".pcm", ".opus")):
+        raise HTTPException(400, "录音格式不支持（仅 wav/mp3/pcm/opus），"
+                                 "请用 Chrome/Edge 重试或上传 wav/mp3 文件")
+
     from backend.services.voice_client import SiliconFlowTTS
     # 平台的 customName 只认 ASCII，内部用随机 ID，显示名存在本地记录里
     internal_name = "pp_" + uuid.uuid4().hex[:10]
@@ -674,15 +695,17 @@ async def voice_register(file: UploadFile = File(...), name: str = "家长",
             from backend.services.asr_client import create_asr
             _asr = create_asr(config.asr_url, config.asr_api_key,
                               getattr(config, "asr_model", ""))
-            transcript = (_asr.transcribe(str(src)) or "")[:300]
+            transcript = (_asr.transcribe(str(clone_src)) or "")[:300]
         except Exception:
             transcript = ""
-    uri = SiliconFlowTTS.upload_voice(config.tts_api_key, str(src),
-                                      internal_name, transcript)
+    if not transcript.strip():
+        raise HTTPException(400, "没听清这段录音，请靠近麦克风用普通话重录一段（10 秒以上）")
+    uri = SiliconFlowTTS.upload_voice(config.tts_api_key, str(clone_src),
+                                       internal_name, transcript)
     if not uri:
         raise HTTPException(502, "音色注册失败，请更换一段更清晰的录音")
     from datetime import datetime
-    record = {"name": name[:12] or "家长", "uri": uri, "sample": str(src),
+    record = {"name": name[:12] or "家长", "uri": uri, "sample": str(clone_src),
               "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     store.add_voice(record)
     return record

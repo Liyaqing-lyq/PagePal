@@ -1,0 +1,15 @@
+
+===== 小刺猬的伞 (test_hedgehog) 3 页 =====
+Building prefix dict from the default dictionary ...
+Loading model from cache C:\Users\85984\AppData\Local\Temp\jieba.cache
+Loading model cost 1.329 seconds.
+Prefix dict has been built successfully.
+⚠️  警告：oss2库未安装，无法使用OSS上传功能
+   安装方法：pip install oss2
+[i2v] 提交失败 HTTP 402: {"code":30001,"message":"Sorry, your account balance is insufficient","data":null}
+[i2v] 提交失败 HTTP 402: {"code":30001,"message":"Sorry, your account balance is insufficient","data":null}
+[i2v] 提交失败 HTTP 402: {"code":30001,"message":"Sorry, your account balance is insufficient","data":null}
+[ok] 小刺猬的伞: {'book_id': 'test_hedgehog', 'pages': 3, 'segments': 3, 'cost_s': 222.0, 'out_dir': 'C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\test_hedgehog', 'trace_id': '53ff85d66cc2'}
+[time] 小刺猬的伞: 222.4s
+
+日志：C:\Users\85984\WorkBuddy\2026-10-30-13-31-04\pagepal\eval\build_test_books.log

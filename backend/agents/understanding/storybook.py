@@ -26,8 +26,33 @@ class StoryBibleAgent:
     def __init__(self):
         self.llm = LLMClient(system_prompt=_BIBLE_SYSTEM)
 
+    @staticmethod
+    def _title_from(text: str) -> str:
+        """从首页文字里取书名：优先整句，超长在标点处断，别切出半个词。"""
+        import re as _re
+        t = " ".join((text or "").split())
+        if not t:
+            return "绘本"
+        m = _re.match(r"^(.{2,20}?)[。！？!?…]", t)
+        if m and len(m.group(1)) >= 4:
+            return m.group(1)
+        if len(t) <= 12:
+            return t
+        if len(t) <= 20 and t[-1] in "。！？…":
+            return t
+        cut = t[:20]
+        for sep in ("，", "、", "；", "：", " "):
+            i = cut.rfind(sep)
+            if i >= 6:
+                return cut[:i]
+        return cut[:18] + "…" if len(t) > 20 else cut
+
     def build_and_save(self, pages: List[PageData]) -> StoryBible:
-        bible = StoryBible(book_id=pages[0].book_id, title=pages[0].ocr_text[:20] or "绘本")
+        title = self._title_from(pages[0].ocr_text)
+        if title == "绘本" and getattr(pages[0], "narrative_event", ""):
+            # 无字绘本：没有正文可取名，退回用第一页的画面事件命名
+            title = self._title_from(pages[0].narrative_event)
+        bible = StoryBible(book_id=pages[0].book_id, title=title)
         for page in pages:
             self.update(bible, page)
         self._save(bible)

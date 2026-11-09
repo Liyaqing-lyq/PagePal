@@ -1,6 +1,6 @@
 [
   {
-    "book_id": "test_hedgehog",
+    "book_id": "test_balloon",
     "pages": 3,
     "pages_ok": 3,
     "rows": [
@@ -9,38 +9,44 @@
         "ok": true,
         "fails": [],
         "skips": [],
-        "notes": [],
+        "notes": [
+          "本页无印刷文字"
+        ],
         "stage": "merged",
-        "clip_dur": 10.08,
+        "clip_dur": 7.21,
         "res": "1280x720",
-        "wav_dur": 10.08
+        "wav_dur": 7.21
       },
       {
         "page": 2,
         "ok": true,
         "fails": [],
         "skips": [],
-        "notes": [],
+        "notes": [
+          "本页无印刷文字"
+        ],
         "stage": "merged",
-        "clip_dur": 13.48,
+        "clip_dur": 9.59,
         "res": "1280x720",
-        "wav_dur": 11.51
+        "wav_dur": 9.58
       },
       {
         "page": 3,
         "ok": true,
         "fails": [],
         "skips": [],
-        "notes": [],
+        "notes": [
+          "本页无印刷文字"
+        ],
         "stage": "merged",
-        "clip_dur": 17.16,
+        "clip_dur": 10.18,
         "res": "1280x720",
-        "wav_dur": 16.16
+        "wav_dur": 10.18
       }
     ],
     "final_ok": true,
-    "final_note": "整本 37.6s vs 片段合计 40.7s",
-    "final_dur": 37.6,
+    "final_note": "整本 26.5s vs 片段合计 27.0s",
+    "final_dur": 26.5,
     "segments_ok": true,
     "segments_note": ""
   }

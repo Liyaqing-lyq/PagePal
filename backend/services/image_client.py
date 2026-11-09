@@ -20,7 +20,12 @@ FACE_GUARD = (
 FACE_NEGATIVE = (
     "realistic eyeball, pupil, teeth, creepy face, uncanny, "
     "moon with human face, photorealistic eyes, 恐怖, 诡异, 写实眼球, 牙齿, "
-    "text, letters, words, watermark, caption box, 文字, 字幕, 文字框"
+    "text, letters, words, watermark, caption box, 文字, 字幕, 文字框, "
+    "pseudo text, gibberish characters, fake letters, calligraphy strokes, "
+    "乱码, 假字, 伪文字, 印章, 题字, "
+    # 分栏/黑边/黑块：贴图或参考图边缘有暗部时，模型会照着画成一条黑带
+    "black band, black bar, black block, letterbox, split frame, border, frame, "
+    "黑边, 黑条, 黑块, 分栏, 画框"
 )
 
 
@@ -207,8 +212,13 @@ class SiliconFlowImageGenerator:
         role_hint = params.get("role_hint", "")
 
         prompt = (f"儿童绘本插画，{style_prompt}，色彩明亮柔和，充满童趣。{FACE_GUARD}"
+                  f"整幅画面铺满，不要分栏、不要边框、不要黑边或黑块。"
                   f"场景：{scene or story_title}。{f'角色外观：{role_hint}。' if role_hint else ''}"
-                  f"情节：{story_text}。画面中不要出现任何文字、字幕或文字框。"
+                  f"情节：{story_text}。相邻的角色和道具要有接触关系"
+                  f"（手持、牵着、坐在上面都要画出来，不要悬空断开）。"
+                  f"画面中不要出现任何文字、字幕、印章或文字框；"
+                  # 初始化图上若还有版面痕迹，模型爱画"看着像字但读不出来的假字"
+                  f"也不要画任何像字的笔画、乱码或装饰性假字，留白处就画成干净的底色或图案。"
                   f"再次强调：{FACE_GUARD}")
 
         payload = {"model": self.model, "prompt": prompt,

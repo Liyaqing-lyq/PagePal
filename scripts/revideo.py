@@ -63,7 +63,7 @@ def load_pages(bid: str):
     return pages
 
 
-def revideo(bid: str, force: bool = False) -> str:
+def revideo(bid: str, force: bool = False, keep_new: bool = False) -> str:
     out = ROOT / "output" / bid
     kf_dir, clip_dir, audio_dir = out / "keyframes", out / "clips", out / "audio"
     if not kf_dir.exists():
@@ -110,8 +110,10 @@ def revideo(bid: str, force: bool = False) -> str:
         if is_real(clip):
             real.append(clip.stem)
         else:
+            # 画面被重绘过的时候不能还原旧片段：旧片段还是"带假字/带黑带"的那版，
+            # 宁可要新的推拉动画，也不要回去用坏画面。
             old = bak / clip.name
-            if old.exists():
+            if old.exists() and not keep_new:
                 shutil.copy2(old, clip)
             degraded.append(clip.stem)
 
@@ -137,13 +139,14 @@ def revideo(bid: str, force: bool = False) -> str:
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     force = "--force" in sys.argv
+    keep_new = "--keep-new" in sys.argv
     shelf = json.loads((ROOT / "data" / "bookshelf.json").read_text(encoding="utf-8"))
     ids = [b["book_id"] for b in shelf.get("books", [])]
     if args:
         ids = args
     for bid in ids:
         print(f"\n=== {bid} ===")
-        print(revideo(bid, force=force))
+        print(revideo(bid, force=force, keep_new=keep_new))
 
 
 if __name__ == "__main__":

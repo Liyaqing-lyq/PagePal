@@ -10,6 +10,7 @@ from typing import Dict, List, Optional
 
 from backend import config
 from backend.schemas import CharacterCard, PageData
+from backend.services import text_erase
 from backend.services.image_client import create_image_generator
 
 _generator = None
@@ -26,7 +27,9 @@ def _get_generator():
 
 def _encode(path: str) -> Optional[str]:
     try:
-        return base64.b64encode(Path(path).read_bytes()).decode()
+        # 原页/参考图上还印着正文，直接喂给图生图会被抄成"假字"；
+        # 统一换成抹过字的那一版（同一张图有缓存，不会重复算）。
+        return base64.b64encode(Path(text_erase.clean_if_page(path)).read_bytes()).decode()
     except Exception:
         return None
 

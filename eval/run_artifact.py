@@ -34,6 +34,62 @@ except Exception:
 MIN_AUDIO_S = 0.3
 SILENCE_DB = -50.0
 MIN_FRAME = 512
+BLACK_BAND_MAX = 0.35    # 画面下部 30% 里纯黑占比超过这个值就判定"画进了黑带"
+
+
+def black_band(im) -> float:
+    """画面下部 30% 的纯黑像素占比。
+
+    典型故障：角色参考图裁到画布外，PIL 把越界区域填黑；图生图以参考图为底，
+    重绘后整幅画面的下半截变成一条黑色（还被画上星星当夜空）。正常插画这块
+    应该是草地/天空，纯黑占比很低。
+    """
+    g = im.convert("L")
+    w, h = g.size
+    strip = g.crop((0, int(h * 0.7), w, h))
+    px = list(strip.getdata())
+    return sum(1 for v in px if v < 20) / max(len(px), 1)
+
+
+def text_residue(out: Path, page_no: int):
+    """原页上的印刷正文有没有被抹干净。
+
+    图生图是拿页图/角色参考图当初始化图的，图上只要有字，模型就会把它们
+    重画成一堆"看着像字、读不出来"的假字。所以送进模型前必须先抹字，抹完
+    框里不该再有任何深色笔画。返回 (是否通过, 说明)。
+    """
+    sf = out / "structured" / f"page_{page_no:03d}.json"
+    if not sf.exists():
+        return None, "无结构化数据"
+    try:
+        data = json.loads(sf.read_text(encoding="utf-8"))
+    except Exception:
+        return None, "结构化数据坏了"
+    blocks = [b for b in (data.get("ocr_blocks") or []) if b.get("bbox")]
+    if not blocks:
+        return True, "本页无印刷文字"
+    src = Path(data.get("image_path") or "")
+    if not src.is_absolute():
+        cand = out / src
+        src = cand if cand.exists() else None
+    if not src or not src.exists():
+        return None, "找不到原页图"
+    clean = out / "pages_clean" / f"{re.sub(r'[^0-9A-Za-z_\\-\\u4e00-\\u9fff]+', '_', src.stem)[:40]}.png"
+    if not clean.exists():
+        return False, "未生成去字版页图"
+    try:
+        from PIL import Image
+        with Image.open(clean) as im:
+            g = im.convert("L")
+            worst = 255
+            for b in blocks:
+                x, y, w, h = [int(v) for v in b["bbox"][:4]]
+                if w < 4 or h < 4:
+                    continue
+                worst = min(worst, min(g.crop((x, y, x + w, y + h)).getdata()))
+    except Exception as e:
+        return None, f"去字版读不出来 {type(e).__name__}"
+    return (worst >= 200), f"去字后最暗 {worst}"
 
 
 def probe(path: Path) -> dict:
@@ -88,14 +144,26 @@ def check_book(bid: str, pages: int) -> dict:
         if not find_page_img(out / "pages", i):
             fails.append("缺页图")
 
+        tr_ok, tr_note = text_residue(out, i)
+        if tr_ok is False:
+            fails.append(tr_note)
+        elif tr_ok is None:
+            skips.append(f"正文抹除未校验（{tr_note}）")
+        else:
+            notes.append(tr_note)
+
         kf = out / "keyframes" / f"{tag}_a0.png"
         if kf.exists():
             try:
                 from PIL import Image
                 with Image.open(kf) as im:
                     kw, kh = im.size
+                    band = black_band(im)
                 if min(kw, kh) < MIN_FRAME:
                     notes.append(f"关键帧偏小 {kw}x{kh}")
+                if band > BLACK_BAND_MAX:
+                    # 参考图裁到画布外时 PIL 会填纯黑，图生图会照着画成一条黑带
+                    fails.append(f"关键帧有黑带 {band:.0%}")
             except Exception as e:
                 fails.append(f"关键帧坏 {type(e).__name__}")
         elif (out / "keyframes").exists() and any((out / "keyframes").iterdir()):

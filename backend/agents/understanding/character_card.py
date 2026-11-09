@@ -48,7 +48,10 @@ def _crop_regions(book_id: str, pages: List[PageData], out_dir: Path) -> dict:
         img_path = Path(page.image_path)
         if not img_path.exists():
             continue
-        img = Image.open(img_path)
+        # 裁之前先抹掉页面上的印刷正文：参考图带着字，重绘就会照着画假字
+        from backend.services import text_erase
+        clean_path = text_erase.clean_page(page)
+        img = Image.open(clean_path if Path(clean_path).exists() else img_path)
         w, h = img.size
         for region in page.image_regions:
             if region.region_type != "character" or not region.name:

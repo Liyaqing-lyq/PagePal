@@ -323,8 +323,10 @@ def _cloud_tts(text: str, out: Path, role: str = "narrator", emotion: str = "",
     if gen is None:
         return False
     try:
-        # speech: 开头的 uri 是注册过的家长音色（亲子声线克隆）
-        if narrator_voice and (role in ("narrator", "旁白") or ":" in str(narrator_voice)):
+        # speech: 开头的 uri 是注册过的家长音色（亲子声线克隆）。
+        # 只替换旁白；角色台词保持各自的音色——否则整页（包括角色对话）
+        # 全是家长一个人的声音，既失真也丢掉了分角色配音（创新点⑥）。
+        if narrator_voice and role in ("narrator", "旁白"):
             voice = narrator_voice
         else:
             voice = voice_for_role(role)

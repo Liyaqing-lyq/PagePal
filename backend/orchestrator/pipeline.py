@@ -54,9 +54,16 @@ class ColdPipeline:
 
         # 3. 逐页生成（分镜 -> 画面 -> 视频 -> 配音 -> 合成），页间流水并行由 videogen 内部调度
         bible = self.bible.load(book_id)
-        # 家长注册过伴读音色就用他的声音（创新点⑩），没注册走默认旁白音色
-        voices = Store(config.DATA_DIR).voices()
-        narrator_voice = voices[-1].get("uri") if voices else None
+        # 亲子声线（创新点⑩）默认只作用于热链路朗读：阅读页选中家长音色后，
+        # 点"朗读"会用该声音现场合成，可以随时切回系统声音。
+        # 冷链路的成片音轨是"烙死"的，一旦用家长音色渲染，切换音色就失效
+        # （用户反馈：切了声音，放出来还是家长的声音）。所以默认用系统音色；
+        # 要录一版"家长亲自讲"的成片时，设 PAGEPAL_NARRATOR_CLONE=1 再跑。
+        import os
+        narrator_voice = None
+        if os.environ.get("PAGEPAL_NARRATOR_CLONE", "").lower() in ("1", "true", "yes"):
+            voices = Store(config.DATA_DIR).voices()
+            narrator_voice = voices[-1].get("uri") if voices else None
         segments = self.generate(book_id, pages, cards, bible, out_dir,
                                  narrator_voice=narrator_voice)
 

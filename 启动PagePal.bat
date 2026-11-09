@@ -1,21 +1,41 @@
 @echo off
-chcp 65001 >nul
+chcp 936 >nul
 cd /d "%~dp0"
-title PagePal æœåŠ¡ (127.0.0.1:8300)
+title PagePal ·şÎñ (127.0.0.1:8300)
 
-set "PY=C:\Users\85984\.workbuddy\binaries\python\versions\3.13.12\python.exe"
+set "PY=C://Users//85984//.workbuddy//binaries//python//versions//3.13.12//python.exe"
 if not exist "%PY%" set "PY=python"
 
+"%PY%" -c "import uvicorn" >nul 2>&1
+if errorlevel 1 goto nodeps
+
 echo ============================================
-echo   PagePal æ­£åœ¨å¯åŠ¨...
-echo   åœ°å€: http://127.0.0.1:8300/
-echo   æ¼”ç¤ºå£ä»¤è§ .env é‡Œçš„ DEMO_PASSWORD
-echo   å…³æ‰è¿™ä¸ªçª—å£ = åœæ­¢æœåŠ¡
+echo   PagePal ÕıÔÚÆô¶¯...
+echo   ½âÊÍÆ÷: %PY%
+echo   µØÖ·:   http://127.0.0.1:8300/
+echo   ¿ÚÁî:   ¼û .env ÀïµÄ DEMO_PASSWORD
+echo   ¹ØµôÕâ¸ö´°¿Ú = Í£Ö¹·şÎñ
 echo ============================================
 echo.
 
 "%PY%" -m uvicorn backend.app:app --host 127.0.0.1 --port 8300
 
 echo.
-echo æœåŠ¡å·²åœæ­¢ã€‚æŒ‰ä»»æ„é”®å…³é—­çª—å£ã€‚
+echo ·şÎñÒÑÍ£Ö¹¡£°´ÈÎÒâ¼ü¹Ø±Õ´°¿Ú¡£
 pause >nul
+exit /b 0
+
+:nodeps
+echo [X] Õâ¸ö½âÊÍÆ÷ÅÜ²»ÁË PagePal: %PY%
+echo.
+echo     Ô­ÒòÊÇÒÀÀµÃ»×°ÔÚÕâ¸ö Python Àï¡£Windows ×Ô´øµÄ Python 3.11 Ã»ÓĞ uvicorn£¬
+echo     ËùÒÔÖ±½ÓÇÃ python -m uvicorn »á±¨ No module named uvicorn¡£
+echo.
+echo     Á½¸ö°ì·¨£¬ÈÎÑ¡ÆäÒ»:
+echo       1) ¸øÕâ¸ö Python ×°ÒÀÀµ:
+echo          "%PY%" -m pip install -r requirements.txt
+echo       2) »»»ØÏîÄ¿½âÊÍÆ÷£¨ÍÆ¼ö£¬ÒÀÀµÒÑ¾ÍĞ÷£©:
+echo          C://Users//85984//.workbuddy//binaries//python//versions//3.13.12//python.exe -m uvicorn backend.app:app --host 127.0.0.1 --port 8300
+echo.
+pause
+exit /b 1

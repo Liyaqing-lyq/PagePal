@@ -6,6 +6,24 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 import random
 
+try:  # 允许被脚本单独拷出来跑（没有 backend 包时降级为静默）
+    from backend.services import api_errors
+except ImportError:  # pragma: no cover
+    class _Noop:
+        @staticmethod
+        def report(payload, tag="api", dedupe=True):
+            return ""
+
+        @staticmethod
+        def dump(payload, limit=400):
+            return str(payload)[:limit]
+
+        @staticmethod
+        def describe(payload):
+            return ""
+
+    api_errors = _Noop()
+
 
 class ImageObjectAnalyzer:
     def __init__(self, base_url: str, api_key: str, model: str):
@@ -159,11 +177,15 @@ class ImageObjectAnalyzer:
             print(json.dumps(response_json, ensure_ascii=False, indent=2))
             print("="*60)
         
-        # 检查响应格式
+        # 检查响应格式：先看是不是上游的账号级错误（余额/鉴权/限流），
+        # 这类响应根本没有 choices，直接报"缺少 choices"会把人引到解析 bug 上。
         if 'choices' not in response_json:
-            error_msg = f"API响应格式错误，缺少'choices'字段。完整响应: {json.dumps(response_json, ensure_ascii=False, indent=2)}"
+            upstream = api_errors.report(response_json, tag="vlm")
+            if upstream:
+                return {"error": upstream, "raw_response": response_json}
+            error_msg = f"API响应格式错误，缺少'choices'字段。完整响应: {api_errors.dump(response_json)}"
             print(f"❌ {error_msg}")
-            return {"error": "API响应格式错误", "raw_response": response_json}
+            return {"error": error_msg, "raw_response": response_json}
         
         response_message = response_json['choices'][0]['message']
         content = response_message['content']

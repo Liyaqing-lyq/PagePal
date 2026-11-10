@@ -7,6 +7,7 @@ import requests
 import time
 import json
 from backend.config import *
+from backend.services import api_errors
 
 
 # 拟人景物表情护栏。注意：扩散模型对"禁止/不要"这类否定句几乎免疫，
@@ -146,9 +147,13 @@ class OpenAIImageGenerator:
                     error_msg = response_json['error']
                     raise Exception(f"API 错误: {error_msg}")
                 
-                # 检查是否有 choices 字段
+                # 检查是否有 choices 字段：上游账号级错误（余额/鉴权/限流）不会有 choices，
+                # 这种情况重试也没用，直接带着人话报错抛出。
                 if 'choices' not in response_json:
-                    raise Exception(f"API 响应格式错误，缺少 'choices' 字段")
+                    upstream = api_errors.report(response_json, tag="image")
+                    if upstream:
+                        raise Exception(upstream)
+                    raise Exception(f"API 响应格式错误，缺少 'choices' 字段: {api_errors.dump(response_json)}")
                 
                 # 提取图片内容
                 message = response_json['choices'][0]['message']
@@ -255,8 +260,13 @@ class SiliconFlowImageGenerator:
             resp = requests.post(self.url, headers=self.headers,
                                  json=payload, timeout=120)
             if resp.status_code != 200:
-                print(f"图片生成失败 HTTP {resp.status_code}: {resp.text[:200]}")
-                return {"success": False, "image_paths": [], "message": None}
+                try:
+                    body = resp.json()
+                except Exception:
+                    body = {"message": resp.text[:200]}
+                hint = api_errors.report(body, tag="image") or api_errors.dump(body, 200)
+                print(f"图片生成失败 HTTP {resp.status_code}: {hint}")
+                return {"success": False, "image_paths": [], "message": hint}
             data = resp.json()
             out_dir = None
             if session_dir:

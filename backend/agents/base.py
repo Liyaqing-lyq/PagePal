@@ -8,6 +8,7 @@ from typing import Callable, Optional
 import requests
 
 from backend import config
+from backend.services import api_errors
 
 
 class LLMClient:
@@ -47,7 +48,12 @@ class LLMClient:
                                     timeout=120)
                 response = raw.json()
                 if "choices" not in response:
-                    raise ValueError(f"响应格式异常: {str(response)[:200]}")
+                    # 余额不足 / Key 失效 / 限流时上游不返回 choices，重试只会刷日志
+                    hint = api_errors.report(response, tag="llm")
+                    if hint:
+                        response, ok = None, False
+                        break
+                    raise ValueError(f"响应格式异常: {api_errors.dump(response)}")
                 text = response["choices"][0]["message"]["content"]
                 if success_check is None or success_check(text):
                     if self.track_history:

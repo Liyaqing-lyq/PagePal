@@ -412,10 +412,16 @@ async def qa_stream(body: dict):
         for sentence in _sentences(text):
             yield f"data: {json.dumps({'stage': 'answer', 'text': sentence}, ensure_ascii=False)}\n\n"
         if evidences:
-            yield f"data: {json.dumps({'stage': 'evidence', 'segments': [
-                {'segment_id': s.segment_id, 'page_no': s.page_no,
-                 't_start': s.t_start, 't_end': s.t_end} for s in evidences]},
-                ensure_ascii=False)}\n\n"
+            # 证据载荷先拼成普通字典再序列化：多行 f-string 表达式是 3.12+ 才有的语法，
+            # 部署环境的 Python 可能是 3.11，这里显式拆开以免解析失败。
+            evidence_payload = {
+                "stage": "evidence",
+                "segments": [
+                    {"segment_id": s.segment_id, "page_no": s.page_no,
+                     "t_start": s.t_start, "t_end": s.t_end} for s in evidences
+                ],
+            }
+            yield "data: " + json.dumps(evidence_payload, ensure_ascii=False) + "\n\n"
         # 历史里配"证据画面"：优先用答案自己引用的第一页
         cited = re.search(r"第\s*(\d+)\s*页", text or "")
         ev_page = int(cited.group(1)) if cited else (

@@ -329,7 +329,16 @@ def book_artifacts(book_id: str):
             "clip": None, "audio": None, "image": None,
             "t_start": seg.t_start if seg else 0.0,
             "t_end": seg.t_end if seg else 0.0,
+            # 文字框：前端"高亮""查找"要按它画框，坐标是原图像素、左上角为原点。
+            "ocr_blocks": [{"text": b.get("text", ""), "bbox": b.get("bbox")}
+                           for b in (p.get("ocr_blocks") or []) if b.get("bbox")],
         }
+        # 高亮/查找的框是"原页图"像素坐标，不能用 16:9 裁切后的关键帧；
+        # 有去水印版优先给去水印版，画面与框才对得上。
+        page_src = out / "pages_edit" / f"page{no:03d}.png"
+        if not page_src.exists():
+            page_src = out / "pages" / f"page{no:03d}.png"
+        rec["page_image"] = url("image", page_src) if page_src.exists() else None
         for sub in ("merged", "clips"):
             cand = out / sub / f"p{no:03d}.mp4"
             if cand.exists():

@@ -29,19 +29,40 @@ SHOT_SCHEMA = """{
 }"""
 
 
+def _is_english_text(s: str) -> bool:
+    """以英文单词为主、几乎没有汉字。用于判断整本书的语言。"""
+    import re
+    s = s or ""
+    words = re.findall(r"[A-Za-z]{2,}", s)
+    han = sum(1 for ch in s if "\u4e00" <= ch <= "\u9fff")
+    return len(words) >= 3 and han <= max(2, len(words) * 0.25)
+
+
+def detect_lang(pages) -> str:
+    """整本书是中文还是英文。英文绘本必须用英文写旁白——
+    否则中文旁白配上英文画面，成片直接不可用。"""
+    text = " ".join((getattr(p, "ocr_text", "") or "") for p in pages)
+    return "en" if _is_english_text(text) else "zh"
+
+
 def make_shot(page: PageData, bible: StoryBible,
-              cards: List[CharacterCard] | None = None) -> Dict:
+              cards: List[CharacterCard] | None = None,
+              lang: str = "zh") -> Dict:
     from backend.agents.understanding.storybook import _get_agent as _bible_get_agent
     context = _bible_get_agent().context_for_generation(bible, page.page_no)
     card_hint = "、".join(c.name for c in (cards or [])) or "（未识别到角色）"
     age_fit = (getattr(page, "age_fit", "") or "3-6").strip()
 
     llm = LLMClient(system_prompt=_SHOT_SYSTEM)
+    lang_rule = ""
+    if lang == "en":
+        lang_rule = ("\n【语言硬约束】这是一本英文绘本：narration 与 lines 必须全部用英文（English）写，"
+                     "绝对不能出现中文。narration 控制在 8~12 个英文单词，约 4~5 秒读完。")
     shot = llm.call_json(
         f"{context}\n\n"
         f"第 {page.page_no} 页原始内容：\n文字：{page.ocr_text}\n"
         f"画面：{page.vlm_description}\n出场角色：{page.characters}（角色库：{card_hint}）\n"
-        f"适读年龄：{age_fit}。{_age_hint(age_fit)}\n\n"
+        f"适读年龄：{age_fit}。{_age_hint(age_fit)}{lang_rule}\n\n"
         f"只输出 JSON：\n{SHOT_SCHEMA}",
         max_new_token=640,
     )
@@ -53,25 +74,27 @@ def make_shot(page: PageData, bible: StoryBible,
             "lines": [], "camera": "静", "duration_s": 6, "recycles": [],
         }
     shot.setdefault("page_no", page.page_no)
-    shot["narration"] = _fit_narration(shot.get("narration", ""), page)
-    shot["lines"] = _fit_lines(shot.get("lines", []))
+    shot["narration"] = _fit_narration(shot.get("narration", ""), page, lang=lang)
+    shot["lines"] = _fit_lines(shot.get("lines", []), lang=lang)
     return shot
 
 
-# ---- 时长守卫：旁白过长会让 5 秒画面循环五六遍，这里硬压到可读范围 ----
-_MAX_NARRATION = 45          # 目标上限（字，约 12~15 秒读完）
+# ---- 时长守卫：旁白过长会让画面循环五六遍，这里硬压到可读范围 ----
+_MAX_NARRATION = 45          # 中文：字（约 12~15 秒读完）
+_MAX_NARRATION_EN = 12       # 英文：词。27 页要压进 3 分钟，每页只能 ~5 秒
 _HARD_NARRATION = 110        # 超过此长度无条件截断
 
 
-def _fit_narration(text: str, page) -> str:
-    """把旁白压到 ~45 字：先按句截断，超长再请 LLM  condense 一次。"""
+def _fit_narration(text: str, page, lang: str = "zh") -> str:
+    """把旁白压到目标长度（中文 ~45 字 / 英文 ~12 词）：先按句截断，超长再请 LLM 压缩。"""
     text = (text or "").strip()
-    if _zh_len(text) <= _MAX_NARRATION:
+    limit = _MAX_NARRATION_EN if lang == "en" else _MAX_NARRATION
+    if _zh_len(text) <= limit:
         return text
     # 1) 先按句截到刚好够长
     clipped, total = [], 0
     for sent in _split_sent(text):
-        if total and total + _zh_len(sent) > _MAX_NARRATION:
+        if total and total + _zh_len(sent) > limit:
             break
         clipped.append(sent)
         total += _zh_len(sent)
@@ -79,8 +102,9 @@ def _fit_narration(text: str, page) -> str:
         return "".join(clipped)
     # 2) 单句就超长：请模型压一句
     try:
+        unit = "words" if lang == "en" else "字"
         llm = LLMClient(system_prompt="你是儿童绘本编辑，只做压缩，不新增内容。")
-        short = llm.chat(f"把下面这句旁白压缩到 {_MAX_NARRATION} 字以内，保留原有 <SFX> 标签，"
+        short = llm.chat(f"把下面这句旁白压缩到 {limit} {unit}以内，保留原有 <SFX> 标签，"
                          f"只输出压缩后的文本：\n{text}", max_new_token=160)
         short = (short or "").strip().split("\n")[0]
         if short and _zh_len(short) <= _HARD_NARRATION:
@@ -90,15 +114,16 @@ def _fit_narration(text: str, page) -> str:
     return text[:_HARD_NARRATION]
 
 
-def _fit_lines(lines) -> list:
-    """台词每句不超过 15 字，且最多保留 3 句，避免一页念太久。"""
+def _fit_lines(lines, lang: str = "zh") -> list:
+    """台词每句不超过 15 字（英文 10 词），且最多保留 2 句，避免一页念太久。"""
+    cap = 10 if lang == "en" else 18
     out = []
     for l in (lines or [])[:2]:
         if not isinstance(l, dict):
             continue
         t = (l.get("text") or "").strip()
-        if _zh_len(t) > 18:
-            t = t[:18]
+        if _zh_len(t) > cap:
+            t = " ".join(re.findall(r"[A-Za-z0-9']+", t)[:cap]) if lang == "en" else t[:cap]
         if t:
             l["text"] = t
             out.append(l)

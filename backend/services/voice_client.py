@@ -49,7 +49,9 @@ def _normalize_wav(path: Path):
         except Exception:
             ok = False
         if ok:
-            tmp.unlink(missing_ok=True)
+            # 保留 .raw.wav 不删除：逐页 unlink 累计 50 次会触发平台
+            # safe-delete 批量删除保护，把整条生成链杀掉（见 voice._edge_tts）。
+            return
         else:                      # 还原原始音频，宁可头不准也别丢内容
             tmp.replace(path)
     except Exception:

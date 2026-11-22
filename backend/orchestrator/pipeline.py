@@ -142,9 +142,12 @@ class ColdPipeline:
         # 阶段一：分镜 / 画面 / 配音（有页序依赖：本页首帧参考上一页尾帧）
         plan = []
         prev_keyframe = None
+        book_lang = self.storyboard.detect_lang(pages)
+        if book_lang != "zh":
+            self.bus.emit("storyboard", "lang", lang=book_lang)
         for page in pages:
             with self.bus.step("storyboard", page=page.page_no):
-                shot = self.storyboard.make_shot(page, bible)          # 推进/回收时间线
+                shot = self.storyboard.make_shot(page, bible, lang=book_lang)  # 推进/回收时间线
             with self.bus.step("imagegen", page=page.page_no, retry_cap=config.image_max_retry):
                 keyframe = self.imagegen.generate(page, shot, cards, out_dir,
                                                    prev_frame=prev_keyframe)

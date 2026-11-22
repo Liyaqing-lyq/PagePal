@@ -169,6 +169,55 @@
     border: 3px solid var(--sun); border-radius: 50%; pointer-events: none;
     animation: pop .5s ease-out;
   }
+  /* 原页图：做"高亮 / 查找"时切到原图。
+     成片视频是按 16:9 裁切合成的，文字框坐标只对原页有效，所以叠在原图上画框。 */
+  .screen .pageimg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; background: #2b2118; display: none; z-index: 6;
+  }
+  .screen.show-page .pageimg { display: block; }
+  .hl-layer { position: absolute; inset: 0; pointer-events: none; z-index: 7; display: none; }
+  .screen.show-page .hl-layer { display: block; }
+  .hl-box {
+    position: absolute; border: 3px solid #f2a03d; border-radius: 8px;
+    background: rgba(245, 195, 86, .26);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .75), 0 4px 14px rgba(120, 80, 20, .25);
+    animation: hl-breathe 1.4s ease-in-out infinite;
+  }
+  @keyframes hl-breathe {
+    0%, 100% { background: rgba(245, 195, 86, .16); }
+    50% { background: rgba(245, 195, 86, .42); }
+  }
+  /* 点一点画面后的信息卡 */
+  .info-card {
+    position: absolute; left: 50%; bottom: 16px; transform: translate(-50%, 14px);
+    width: min(86%, 470px); background: #fffdf8; border: 2px solid var(--line);
+    border-radius: 18px; box-shadow: 0 12px 30px rgba(90, 60, 20, .22);
+    padding: 13px 16px 15px; z-index: 9; opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s;
+  }
+  .info-card.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .ic-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .ic-name { font-size: 18px; font-weight: 800; color: var(--accent-deep); }
+  .ic-close {
+    margin-left: auto; border: none; background: none; font-size: 22px;
+    line-height: 1; cursor: pointer; color: var(--sub);
+  }
+  .ic-body { font-size: 15px; line-height: 1.7; color: var(--ink); }
+  /* 找一找 */
+  .find-bar { display: none; align-items: center; gap: 8px; margin-top: 10px; }
+  .find-bar.on { display: flex; }
+  .find-bar input {
+    flex: 1; min-width: 0; padding: 10px 14px; font-size: 15px;
+    border: 2px solid var(--line); border-radius: 12px;
+    background: #fffdf8; color: var(--ink); outline: none;
+  }
+  .find-bar input:focus { border-color: var(--accent); }
+  .find-bar button {
+    padding: 10px 16px; border-radius: 12px; border: none;
+    background: var(--accent); color: #fff; font-weight: 700; cursor: pointer;
+  }
+  .find-bar .hit { font-size: 13px; color: var(--sub); white-space: nowrap; }
   .hint-row {
     position: absolute; top: 12px; right: 12px; z-index: 5;
     display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 72%;
@@ -524,11 +573,20 @@
   <section class="stage-card">
     <div class="screen" id="screen">
       <video id="player" controls playsinline preload="metadata"></video>
+      <img class="pageimg" id="pageimg" alt="">
+      <div class="hl-layer" id="hl-layer"></div>
       <div class="sweep" id="sweep"></div>
       <div class="leaf" id="leaf"></div>
       <div class="placeholder" id="placeholder">选一本绘本，咕咕陪你读<br><span style="font-size:13px">（书架上还没有？回书架导入几页绘本图）</span></div>
       <div class="badge" id="badge" style="display:none">第 1 页</div>
       <div class="hint-row" id="touch-hints"></div>
+      <div class="info-card" id="info-card">
+        <div class="ic-head">
+          <span class="ic-name" id="ic-name"></span>
+          <button class="ic-close" id="ic-close" title="关掉">×</button>
+        </div>
+        <div class="ic-body" id="ic-body"></div>
+      </div>
     </div>
 
     <div class="caption" id="caption">
@@ -540,6 +598,12 @@
       <button id="btn-prev" class="page-btn">← 上一页</button>
       <span class="pager" id="pager">第 1 / 1 页</span>
       <button id="btn-next" class="page-btn">下一页 →</button>
+      <button id="btn-find" class="page-btn">找一找</button>
+    </div>
+    <div class="find-bar" id="find-bar">
+      <input id="find-input" placeholder="输入要找的字，比如：积木城堡">
+      <button id="find-go">查</button>
+      <span class="hit" id="find-hit"></span>
     </div>
     <div class="dots" id="dots"></div>
   </section>
@@ -703,6 +767,10 @@ function goPage(i) {
   if (!book || !book.pages.length) return;
   pageIdx = Math.max(0, Math.min(i, book.pages.length - 1));
   const p = book.pages[pageIdx];
+
+  // 翻页后清掉上一页的高亮框与信息卡，避免框留在新页上
+  clearHighlight();
+  hideInfoCard();
 
   $("pager").textContent = `第 ${pageIdx + 1} / ${book.pages.length} 页`;
   $("badge").style.display = "block";
@@ -950,6 +1018,7 @@ async function askQuestion(text) {
     const decoder = new TextDecoder();
     let buf = "";
     let firstPage = null;
+    let qaIntent = "qa";
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -961,7 +1030,9 @@ async function askQuestion(text) {
         if (!line) continue;
         let evt;
         try { evt = JSON.parse(line.slice(5)); } catch (e) { continue; }
-        if (evt.stage === "answer") {
+        if (evt.stage === "nlu") {
+          qaIntent = evt.intent || "qa";
+        } else if (evt.stage === "answer") {
           answer += evt.text;
           $("qa-answer").innerHTML = escapeHtml(answer) + '<span class="cursor"></span>';
         } else if (evt.stage === "evidence") {
@@ -973,6 +1044,32 @@ async function askQuestion(text) {
             const idx = book.pages.findIndex(p => p.page_no === +el.dataset.page);
             if (idx >= 0) turnTo(idx);
           });
+          // 「找到…的画面」这类意图：自动翻到命中页，把原页图亮出来并按关键词画框。
+          if (qaIntent === "find_scene" && segs.length) {
+            const idx = book.pages.findIndex(p => p.page_no === segs[0].page_no);
+            if (idx >= 0) {
+              turnTo(idx);
+              setTimeout(() => {
+                const p = book.pages[idx];
+                // 从「找到搭了九块积木的画面」里抠出关键词
+                let kw = (question.match(/找到(.+?)的?画面/) ||
+                          question.match(/找一找(.+)/) || [])[1] || "";
+                kw = kw.replace(/(哪一页|第几页|在哪里|画面|找到|找一找|找找|帮我|请|给我|的|了)/g,
+                                "").trim().slice(0, 8);
+                const blocks = kw ? (p.ocr_blocks || [])
+                  .filter(b => (b.text || "").includes(kw)) : [];
+                if (blocks.length) highlightBlocks(p, blocks);
+                else if (p.page_image || p.image) {
+                  const img = $("pageimg"), src = p.page_image || p.image;
+                  if (img.dataset.src !== src) {
+                    img.dataset.src = src;
+                    img.onload = () => showPageImage(true);
+                    img.src = src;
+                  } else showPageImage(true);
+                }
+              }, 720);   // 等翻页动画走完，否则 goPage 会把高亮清掉
+            }
+          }
         } else if (evt.stage === "done") {
           lastAudioPath = "";
           if ($("hist-drawer").classList.contains("on")) loadHistory();
@@ -1384,6 +1481,93 @@ async function loadTouchHints(p) {
 }
 
 /* 识别一个点位：结果由咕咕说出来，而不是塞进侧栏 */
+/* ---------------- 找一找 · 文字高亮 · 信息卡 ---------------- */
+// 高亮框画在"原页图"上：成片视频是按 16:9 裁切合成的，文字框坐标只对原页有效。
+function showPageImage(on) {
+  $("screen").classList.toggle("show-page", !!on);
+}
+
+function clearHighlight() {
+  $("hl-layer").innerHTML = "";
+  $("find-hit").textContent = "";
+  showPageImage(false);
+}
+
+function paintBoxes(blocks) {
+  const img = $("pageimg");
+  const W = img.naturalWidth || 1, H = img.naturalHeight || 1;
+  const layer = $("hl-layer");
+  layer.innerHTML = "";
+  blocks.forEach((b) => {
+    const [x, y, w, h] = b.bbox || [];
+    if (![x, y, w, h].every((v) => typeof v === "number")) return;
+    const d = document.createElement("div");
+    d.className = "hl-box";
+    d.style.left = (x / W * 100) + "%";
+    d.style.top = (y / H * 100) + "%";
+    d.style.width = Math.max(w / W * 100, 1.2) + "%";
+    d.style.height = Math.max(h / H * 100, 2.2) + "%";
+    layer.appendChild(d);
+  });
+}
+
+function highlightBlocks(p, blocks) {
+  const src = p.page_image || p.image;
+  if (!src) return;
+  const img = $("pageimg");
+  const ready = () => { showPageImage(true); paintBoxes(blocks); };
+  if (img.dataset.src !== src) {
+    img.dataset.src = src;
+    img.onload = ready;
+    img.src = src;
+  } else {
+    showPageImage(true);
+    if (img.complete) ready(); else img.onload = ready;
+  }
+}
+
+// 在全书里找一段文字：命中就跳页并高亮，找不到给出提示。
+function findInBook(q) {
+  q = (q || "").trim();
+  if (!q || !book) return;
+  $("find-hit").textContent = "";
+  for (let i = 0; i < book.pages.length; i++) {
+    const p = book.pages[i];
+    const text = p.ocr_text || "";
+    const perPage = (p.ocr_blocks || []).filter((b) => (b.text || "").includes(q));
+    // 有 bbox 就按框高亮；没有框（VL 转写兜底）则退回整页命中提示
+    const hit = perPage.length ? perPage
+      : (text.includes(q) ? [{ text: q, bbox: null }] : []);
+    if (!hit.length) continue;
+    if (i !== pageIdx) goPage(i);
+    if (perPage.length) highlightBlocks(book.pages[i], perPage);
+    $("find-hit").textContent = `第 ${p.page_no} 页 · ${perPage.length || 1} 处`;
+    owl.say(`找到啦，在第 ${p.page_no} 页。`, { ttl: 3200 });
+    return;
+  }
+  $("find-hit").textContent = "没找到";
+  owl.say("书里没找到这几个字，换个词试试？", { mood: "think", ttl: 3200 });
+}
+
+function showInfoCard(name, body) {
+  $("ic-name").textContent = name || "你点的东西";
+  $("ic-body").textContent = body || "";
+  $("info-card").classList.add("on");
+}
+function hideInfoCard() { $("info-card").classList.remove("on"); }
+
+$("ic-close").onclick = hideInfoCard;
+$("btn-find").onclick = () => {
+  const bar = $("find-bar");
+  bar.classList.toggle("on");
+  if (bar.classList.contains("on")) $("find-input").focus();
+};
+$("find-go").onclick = () => findInBook($("find-input").value);
+$("find-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") findInBook($("find-input").value);
+  if (e.key === "Escape") { clearHighlight(); $("find-bar").classList.remove("on"); }
+});
+
 async function identifyAt(x, y) {
   const p = book.pages[pageIdx];
   owl.say("让我看看这是什么…", { mood: "think", ttl: 4000 });
@@ -1395,6 +1579,8 @@ async function identifyAt(x, y) {
     });
     const d = await r.json();
     const name = d.name || "画里的一个小角落";
+    // 除了咕咕口播，再弹一张信息卡：评委/家长需要"看得见"的识别结果
+    showInfoCard(name, d.explanation || "它在画面里陪着主人公呢。");
     owl.say(`${name}！${d.explanation || "它在画面里陪着主人公呢。"}`, {
       mood: "happy", ttl: 12000,
       chips: [{ label: "再多讲讲", keep: true,

@@ -8,7 +8,14 @@ from backend import config
 from backend.agents.base import LLMClient
 
 _FILLERS = re.compile(r"(呀|哦|呢|吧|啊|嗯+|诶+|哈+|嘻嘻|嘿嘿)+")
-_INTENTS = {"find_scene": re.compile(r"(哪一页|第几页|在哪里|哪段|哪一段|跳到|放.*)")}
+# 企业赛脚本里「找到…的画面」「找一找…」是最高频的找画面句式，
+# 旧正则只认「哪一页/在哪里」，会把它们全判成普通问答，前端就不跳页了。
+# 「放.*」太宽泛（「放轻松」也命中），收窄成明确的翻页说法。
+_INTENTS = {
+    "find_scene": re.compile(
+        r"(哪一页|第几页|在哪里|哪段|哪一段|跳到|找到|找一找|找找|"
+        r"找.*画面|哪里有|哪一页有|帮我找|翻到|放到第|放第|带我.*页)"),
+}
 
 
 def understand(question: str) -> dict:

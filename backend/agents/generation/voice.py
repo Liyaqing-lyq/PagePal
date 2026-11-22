@@ -130,6 +130,30 @@ EDGE_VOICE_MAP = {
     "default": "zh-CN-XiaoxiaoNeural",
 }
 
+# 英文绘本必须用英文音色：edge-tts 拿中文音色读英文单词，发音是逐个字母念的
+EDGE_VOICE_MAP_EN = {
+    "narrator": "en-US-JennyNeural",
+    "child": "en-US-AnaNeural",
+    "default": "en-US-JennyNeural",
+}
+
+
+def _is_english(text: str) -> bool:
+    """这段文本是否以英文为主：没有汉字、且有足够拉丁字母。
+    混排（中文书里夹英文单词）以汉字为准，仍走中文音色。"""
+    s = (text or "").strip()
+    if not s:
+        return False
+    han = sum(1 for ch in s if "\u4e00" <= ch <= "\u9fff")
+    alpha = sum(1 for ch in s if ch.isascii() and ch.isalpha())
+    return han == 0 and alpha >= 3
+
+
+def _edge_voice(role: str, text: str) -> str:
+    """按文本语言与角色挑 edge-tts 音色。"""
+    table = EDGE_VOICE_MAP_EN if _is_english(text) else EDGE_VOICE_MAP
+    return table.get(role, table["default"])
+
 
 def _edge_tts(text: str, out: Path, voice: str = "zh-CN-XiaoxiaoNeural") -> bool:
     """edge-tts 兜底：云端 TTS 未配置/调用失败时，用微软公共语音合成，
@@ -141,6 +165,8 @@ def _edge_tts(text: str, out: Path, voice: str = "zh-CN-XiaoxiaoNeural") -> bool
         from backend.services.media import ffmpeg_available, ffmpeg_exe
         if not ffmpeg_available():
             return False
+        # 固定临时名、只覆盖不删除：整本 27 页逐页 unlink 会累计到 50 次，
+        # 触发平台的 safe-delete 批量删除保护，把生成进程直接杀在半路。
         tmp = out.with_suffix(".mp3")
         asyncio.run(edge_tts.Communicate(text, voice).save(str(tmp)))
         if not tmp.exists() or tmp.stat().st_size == 0:
@@ -148,7 +174,6 @@ def _edge_tts(text: str, out: Path, voice: str = "zh-CN-XiaoxiaoNeural") -> bool
         subprocess.run([ffmpeg_exe(), "-y", "-i", str(tmp),
                         "-ar", "16000", "-ac", "1", str(out)],
                        check=True, capture_output=True, timeout=60)
-        tmp.unlink(missing_ok=True)
         return out.exists() and out.stat().st_size > 0
     except Exception:
         return False
@@ -164,13 +189,9 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
     """生成一页的完整音轨 wav，返回路径。片段文件按顺序落到 audio/ 目录。"""
     audio_dir = out_dir / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
-    # 清掉上一页遗留的片段（seg_*/line_* 不分页，会被下一页覆盖），
-    # 否则目录里会留下带旧内容的孤儿 wav，排查问题时极易误导。
-    for stale in list(audio_dir.glob("seg_*.wav")) + list(audio_dir.glob("line_*.wav")):
-        try:
-            stale.unlink()
-        except Exception:
-            pass
+    # 不再逐页 unlink 旧片段：seg_*/line_* 本来就按 idx 覆盖写，残留的孤儿
+    # 文件不会被本次 _plan_track 引用。整本 27 页累计删到 50 个会触发平台的
+    # safe-delete 批量删除保护，直接把生成进程杀在第 7 页（已踩过两次）。
     voice_map = dict(DEFAULT_VOICE_MAP)
     if narrator_voice:
         voice_map["narrator"] = narrator_voice
@@ -201,6 +222,12 @@ def _render_line(line: Dict, idx: int, audio_dir: Path,
     role = line.get("role", "narrator")
     spoken_text = line.get("text", "")
     out = audio_dir / f"line_{idx:02d}.wav"
+    if _is_english(spoken_text):
+        # 云端是中文 CosyVoice，英文台词交给它读会逐个字母念/串味；
+        # 英文绘本的角色台词直接走 edge-tts 英文音色。
+        if _edge_tts(spoken_text, out, _edge_voice(role, spoken_text)):
+            return _tail_fade(out)
+        return None
     if _tts_ready():
         emotion_key = line.get("emotion", "")
         if _cloud_tts(_emotion_text(spoken_text, emotion_key), out, role,
@@ -208,8 +235,7 @@ def _render_line(line: Dict, idx: int, audio_dir: Path,
                       speed=_speed_for(emotion_key),
                       narrator_voice=narrator_voice):
             return _tail_fade(out)
-    if _edge_tts(spoken_text, out,
-                 EDGE_VOICE_MAP.get(role, EDGE_VOICE_MAP["default"])):
+    if _edge_tts(spoken_text, out, _edge_voice(role, spoken_text)):
         return _tail_fade(out)
     return None
 
@@ -333,6 +359,7 @@ def _cloud_tts(text: str, out: Path, role: str = "narrator", emotion: str = "",
         if hasattr(gen, "with_voice"):
             gen = gen.with_voice(voice)
         return bool(gen.infer_text(text, output_file=str(out),
+                                   lang="en" if _is_english(text) else "cn",
                                    emotion=EMOTION_PROMPT.get(emotion, ""),
                                    speed=speed))
     except Exception as e:
@@ -358,11 +385,17 @@ def _render_narration(text: str, is_sfx: bool, idx: int, audio_dir: Path,
     clean = speakable(text)
     if not is_speakable(clean):
         return _silence(out)  # 读不出来的旁白用短静音占位，时间轴不乱
+    if _is_english(clean):
+        # 英文绘本旁白：中文云端音色念英文会串味甚至合成失败，
+        # 统一用 edge-tts 英文音色，保证 27 页每页都有真实人声。
+        if _edge_tts(clean, out, _edge_voice("narrator", clean)):
+            return _tail_fade(out)
+        return _silence(out)
     if _tts_ready():
         if _cloud_tts(clean, out, role="narrator", speed=_speed_for(),
                       narrator_voice=narrator_voice):
             return _tail_fade(out)
-    if _edge_tts(clean, out):
+    if _edge_tts(clean, out, _edge_voice("narrator", clean)):
         return _tail_fade(out)
     return _silence(out)
 

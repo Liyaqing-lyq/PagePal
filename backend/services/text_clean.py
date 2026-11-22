@@ -85,13 +85,27 @@ def speakable(text: str, drop_stage: bool = True) -> str:
 
 
 def is_speakable(text: str, min_cn: int = 4) -> bool:
-    """中文占比太低说明是读不出来的乱码，交给调用方跳过（宁可静音也别念杂音）。"""
+    """判断这段文本是否值得送进 TTS。
+
+    中文正文：至少 4 个汉字，且字母数字噪声占比不能太高。
+    英文绘本：没有汉字时不能一律判死——旧逻辑要求 >=4 个汉字，
+    导致 27 页英文绘本的旁白被整本判成"读不出来"、只留音效+静音。
+    但也不能放行 vlm_description / bbox / xxx 这类结构化残留，
+    所以英文必须"多单词、成句、没有怪符号"才放行。
+    """
     s = str(text or "").strip()
     if not s:
         return False
     cn = len(re.findall(r"[\u4e00-\u9fff]", s))
-    if cn < min_cn:
+    if cn >= min_cn:
+        # 字母数字占比过高（>40%）也判为不可读
+        noise = len(re.findall(r"[A-Za-z0-9]", s))
+        return noise <= max(2, int(len(s) * 0.4))
+    # 纯英文/拉丁文本：单个字段名（vlm_description、bbox）不成句，直接拦掉
+    words = re.findall(r"[A-Za-z][A-Za-z'’\-]*", s)
+    letters = sum(len(w) for w in words)
+    if len(words) < 3 or letters < 8:
         return False
-    # 字母数字占比过高（>40%）也判为不可读
-    noise = len(re.findall(r"[A-Za-z0-9]", s))
-    return noise <= max(2, int(len(s) * 0.4))
+    # 允许空格与常见标点；花括号、竖线、下划线密集出现说明是结构化残留
+    bad = len(re.findall(r"[^\w\s.,!?;:'’\-]", s))
+    return bad <= 2

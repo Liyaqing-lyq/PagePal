@@ -5,6 +5,8 @@
 """
 
 import base64
+import os
+import shutil
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -132,6 +134,28 @@ def _child_like(card: CharacterCard) -> bool:
 
 def generate(page: PageData, shot: Dict, cards: List[CharacterCard],
              out_dir: Path, prev_frame: Optional[Path] = None) -> Optional[Path]:
+    # 原画直通模式（KEYFRAME_MODE=original）：把原页直接当关键帧，不做 AI 重绘。
+    # 用于"分级读物"这类多宫格版式——一页里并排 4~6 个独立小场景，图生图会把它们
+    # 揉成一张混乱的大图；原画本身是插画师作品，重绘只会掉质量。动效交给 videogen
+    # 的 Ken Burns 推拉，画面保持原样。
+    if os.environ.get("KEYFRAME_MODE", "").strip().lower() == "original":
+        page_dir = out_dir / "keyframes"
+        page_dir.mkdir(parents=True, exist_ok=True)
+        dst = page_dir / f"p{page.page_no:03d}_orig.png"
+        try:
+            src = Path(page.image_path)
+            # 赛题水印擦除版优先：pages_edit 与原图同尺寸，OCR 框仍然对得上，
+            # 这样成片与关键帧都不再带"仅供赛题使用"的斜向水印。
+            edited = out_dir / "pages_edit" / src.name
+            if edited.exists():
+                src = edited
+            shutil.copyfile(src, dst)
+            print(f"[imagegen] 第{page.page_no}页使用原画"
+                  f"（{'去水印版' if src == edited else '原页'}，KEYFRAME_MODE=original）")
+            return dst
+        except Exception as e:
+            print(f"[imagegen] 第{page.page_no}页原画直通失败，回落重绘: {e}")
+
     gen = _get_generator()
     page_dir = out_dir / "keyframes"
     page_dir.mkdir(parents=True, exist_ok=True)

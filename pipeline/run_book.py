@@ -6,13 +6,27 @@
 """
 
 import argparse
+import os
+import re
 import sys
+
+# 先钉住线程数再 import 任何数值库：Windows 上 ONNX/OpenBLAS 默认线程池
+# 处理整页大图会内存分配失败（bad allocation），串行 OCR 用单线程即可。
+for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_k, "1")
 from pathlib import Path
 
 from backend import config
 from backend.orchestrator.pipeline import ColdPipeline
 from backend.orchestrator.trace import TraceBus
 from backend.storage.store import Store
+
+
+def _natural_key(p: Path):
+    """按文件名里的数字排序。直接字符串排序会把 page10 排到 page2 前面，
+    整本书的页序就乱了（3 页的书看不出来，10 页以上必错）。"""
+    return [int(t) if t.isdigit() else t.lower()
+            for t in re.split(r"(\d+)", p.stem)]
 
 
 def main():
@@ -26,7 +40,8 @@ def main():
     if not pages_dir.is_dir():
         sys.exit(f"目录不存在: {pages_dir}")
     images = sorted([p for p in pages_dir.iterdir()
-                     if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")])
+                     if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")],
+                    key=_natural_key)
     if not images:
         sys.exit("目录里没有页图")
 

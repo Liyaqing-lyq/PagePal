@@ -23,6 +23,17 @@ _QA_SYSTEM = (
     "先说明这是故事里的想象、现实里不可以，绝对不要鼓励小朋友模仿或尝试"
 )
 
+# 「找到…的画面」是演示脚本里最高频的动作：它要的是"指到那一页"，
+# 不是让模型判断书里有没有这个细节。旧提示会让模型盯着"八块/九块"较真，
+# 回一句"书里只讲到八块"，把本来命中正确的第 11 页给否定了。
+_FIND_RE = re.compile(r"(找到|找一找|找找|哪一页有|哪里有|的画面|跳到|翻到|带我.*页)")
+_FIND_RULE = (
+    "\n7. 这是「找画面」请求：只回答画面在第几页、那一页画了什么，并指向最相关的"
+    "一页；不要判断书里有没有这个细节，绝对不要说『没讲』『没有』『只讲到』，"
+    "也不要纠正小朋友的数量或措辞。\n"
+    "8. 开头先用『找到啦，在第 X 页』点出页码。"
+)
+
 _cache: dict = {}
 
 
@@ -37,6 +48,13 @@ def answer(book_id: str, question: str) -> Tuple[str, List[VideoSegment]]:
     q = _expand_quantity(question)
     q = _resolve_pronoun(q, book_id)
     results = index.search(book_id, q)
+    # 企业赛脚本里中英混排问句很多（What did Xiaoman say? / Who made the card?）。
+    # 中文绘本的索引是中文 caption，拼音人名 + 英文句式会零召回，
+    # 于是回答"书里没讲"。中文书遇到零结果时把问句翻成中文再查一次。
+    if not results and _book_is_chinese(book_id, index):
+        alt = _translate_query(question)
+        if alt:
+            results = index.search(book_id, alt)
     evidences = [seg for seg, _ in results]
     pno = _page_no_from(question)
     # 整本摘要：只有没显式指页时才整本取证据（"第三页讲什么"不适用）
@@ -66,13 +84,18 @@ def answer(book_id: str, question: str) -> Tuple[str, List[VideoSegment]]:
         f"证据{i + 1}（第{seg.page_no}页，视频 {seg.t_start:.0f}s-{seg.t_end:.0f}s）："
         f"{seg.caption or seg.vlm_scene}；配音：{seg.asr_transcript[:80]}"
         for i, seg in enumerate(evidences))
-    llm = LLMClient(system_prompt=_QA_SYSTEM, model=config.llm_lite_model)
+    system = _QA_SYSTEM + (_FIND_RULE if _FIND_RE.search(question or "") else "")
+    llm = LLMClient(system_prompt=system, model=config.llm_lite_model)
     text, ok = llm.call(f"小朋友问：{question}\n\n【证据】\n{ev_text}\n\n请回答。"
                         , max_new_token=200, temperature=0.5)
     if not ok:
         # 模型挂了：直接返回最相关证据的 caption，保底有答
         text = evidences[0].caption or evidences[0].vlm_scene
     text = _ensure_citations(text, evidences)
+    # 「找到…画面」：前端按第一条证据跳页，答案口播的页码必须与它一致，
+    # 否则模型挑了第 2 页、画面却翻到第 11 页，孩子会以为点错了。
+    if _FIND_RE.search(question or "") and evidences:
+        text = re.sub(r"第\s*\d+\s*页", f"第{evidences[0].page_no}页", text, count=1)
     text = _safety_note(question, text)
     _put_cache(cache_key, (text, evidences))
     return text, evidences
@@ -183,3 +206,31 @@ def _put_cache(key, value):
     if len(_cache) >= config.qa_cache_size:
         _cache.pop(next(iter(_cache)))
     _cache[key] = value
+
+
+def _book_is_chinese(book_id: str, index) -> bool:
+    """看索引里有没有中文 caption，决定要不要把英文问句翻成中文再查。"""
+    for s in (index.segments.get(book_id) or [])[:5]:
+        t = (s.caption or s.vlm_scene or "") or ""
+        if any("\u4e00" <= c <= "\u9fff" for c in t):
+            return True
+    return False
+
+
+def _translate_query(question: str) -> str:
+    """把英文/拼音混排的提问翻成一句中文检索短问句（只在零召回时兜底）。"""
+    if not re.search(r"[A-Za-z]{3,}", question or ""):
+        return ""
+    if sum(1 for ch in question if "\u4e00" <= ch <= "\u9fff") >= 4:
+        return ""      # 本来就是中文为主，零召回的原因在别处
+    try:
+        llm = LLMClient(model=config.llm_lite_model)
+        r = llm.call_json(
+            "把小朋友的英文提问翻成一句适合在中文绘本里检索的中文短问句，"
+            "保留人名与关键名词，不要解释。"
+            f'只输出 JSON：{{"query": "..."}}\n问题：{question}',
+            max_new_token=64)
+        q = str((r or {}).get("query", "")).strip()
+        return q if q and q != question else ""
+    except Exception:
+        return ""

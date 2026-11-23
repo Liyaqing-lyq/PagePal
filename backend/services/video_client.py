@@ -1206,8 +1206,17 @@ class SiliconFlowVideoGenerator:
         self.poll_interval = poll_interval
         self.max_wait_s = max_wait_s
         self.verbose = verbose
+        # 上层可注入日志回调，让成败原因进入 trace / 前端编排轨迹（print 只进控制台，界面看不见）
+        self.logger = None
+        # 模型级不可用（403 / Model disabled 等）：一旦命中就不再逐页重试，整本直接兜底
+        self.fatal_error = None
 
     def _log(self, msg):
+        if self.logger:
+            try:
+                self.logger(f"[videogen] {msg}")
+            except Exception:
+                pass
         if self.verbose:
             print(f"[i2v] {msg}")
 
@@ -1216,13 +1225,22 @@ class SiliconFlowVideoGenerator:
         url = f"{self.api_root}/video/submit"
         if image_ref is None and image_b64:
             image_ref = f"data:image/png;base64,{image_b64}"
-        payload = {"model": self.model, "prompt": prompt,
-                   "image_size": "1280x720", "image": image_ref}
+        payload = {"model": self.model, "prompt": prompt, "image": image_ref}
+        # image_size 是 Wan 系列才吃的参数；MiniMax-H3 会按输入图自动定尺寸，
+        # 硬塞 1280x720 会把竖版绘本页裁成横版，所以只对 Wan 加。
+        if "wan" in str(self.model).lower():
+            payload["image_size"] = "1280x720"
         try:
             resp = requests.post(url, headers=self.headers, json=payload,
                                  timeout=(30, 120))
             if resp.status_code != 200:
-                self._log(f"提交失败 HTTP {resp.status_code}: {resp.text[:200]}")
+                detail = resp.text[:200]
+                self._log(f"提交失败 HTTP {resp.status_code}: {detail}")
+                # 模型被禁用/无权限：这是账号级问题，逐页重试毫无意义，
+                # 打上 fatal 标记让上层一次降级整本，并把原因写进轨迹。
+                if resp.status_code in (401, 403):
+                    self.fatal_error = (f"模型 {self.model} 不可用（HTTP {resp.status_code} "
+                                        f"{detail}），请检查 IMAGE2VIDEO_MODEL 配置")
                 return None
             rid = resp.json().get("requestId")
             self._log(f"任务已提交 requestId={rid} model={self.model}")

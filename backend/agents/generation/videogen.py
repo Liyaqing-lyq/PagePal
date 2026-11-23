@@ -4,7 +4,9 @@
 """
 
 import base64
+import os
 import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -33,8 +35,27 @@ def _encode(p: Path):
 
 
 def _prompt(shot: Dict) -> str:
-    return (f"儿童绘本动画：{shot.get('event', '')}，镜头缓慢{shot.get('camera', '推')}，"
-            f"角色表情自然、动作轻微，画面温馨柔和，儿童绘本插画质感")
+    """图生视频提示词。
+
+    分两种场景，不能共用一句：
+    1) 原画直通（KEYFRAME_MODE=original）：画面是插画师成稿，且带印刷正文，
+       任何推镜/重画都会毁掉教学文字 → 只做极轻微呼吸，明确不许改字。
+    2) 纯文生图重绘（KEYFRAME_MODE=redraw）：画面是 AI 重新画的，本来就没有
+       印刷文字，可以放开让角色按情节动起来，这才叫"绘本视频"。
+    """
+    event = (shot.get("event") or "").strip()
+    redraw = os.environ.get("KEYFRAME_MODE", "").strip().lower() == "redraw"
+    if redraw:
+        return ("Animate this children's picture-book illustration into a lively but "
+                "gentle animated scene. Keep the same watercolor art style, characters, "
+                "colors and composition. The characters move naturally according to the "
+                f"story beat — walking, jumping, reaching out, looking around, smiling. "
+                f"Slow soft camera push-in. Story beat: {event}. "
+                "No text, no letters, no watermark, no captions.")
+    return ("Keep this exact children's book illustration unchanged and fully in frame, "
+            "with all four corners visible. Only very subtle natural motion: characters "
+            "blink, breathe and smile slightly; soft light shimmer. Keep every printed "
+            f"letter and word exactly as drawn, do not redraw any text. Story beat: {event}")
 
 
 def _clip_target(out_dir: Path, page_no: int) -> Path:
@@ -59,20 +80,42 @@ def generate_batch(items: List[Tuple], out_dir: Path,
     results: Dict[int, Path] = {}
     gen = _get_generator()
     tasks: List[Tuple] = []
+    if gen is not None:
+        # 让客户端把「为什么失败」写进编排轨迹，而不是只 print 在控制台
+        gen.logger = log
+        gen.fatal_error = None
 
     if gen is not None and hasattr(gen, "submit") and hasattr(gen, "poll"):
         for page, shot, keyframe in items:
+            if getattr(gen, "fatal_error", None):
+                break  # 账号级不可用：再逐页重试只是白等
             b64 = _encode(keyframe)
             if not b64:
                 continue
-            try:
-                rid = gen.submit(_prompt(shot),
-                                 image_ref=f"data:image/png;base64,{b64}")
-            except Exception as e:
-                log(f"[videogen] 第{page.page_no}页提交失败: {e}")
-                rid = None
+            rid = None
+            # 连发 27 条会被上游按分钟限流打回（429 IPM limit reached），
+            # 所以提交之间留间隔，并做短退避重试；409/5xx 的偶发失败也能救回来。
+            for attempt in range(3):
+                try:
+                    rid = gen.submit(_prompt(shot),
+                                     image_ref=f"data:image/png;base64,{b64}")
+                except Exception as e:
+                    log(f"[videogen] 第{page.page_no}页提交异常: {e}")
+                    rid = None
+                if rid:
+                    break
+                if getattr(gen, "fatal_error", None):
+                    break
+                time.sleep(3 + attempt * 4)
             if rid:
                 tasks.append((page, rid))
+            elif not getattr(gen, "fatal_error", None):
+                log(f"[videogen] 第{page.page_no}页提交三次均失败，稍后走兜底")
+            time.sleep(0.8)
+
+    fatal = getattr(gen, "fatal_error", None) if gen is not None else None
+    if fatal:
+        log(f"[videogen] 图生视频不可用，整本改走 {fallback}：{fatal}")
 
     if tasks:
         log(f"[videogen] 已提交 {len(tasks)} 条图生视频任务，并行等待出队（最长 "
@@ -100,6 +143,7 @@ def generate_batch(items: List[Tuple], out_dir: Path,
                     results[page_no] = path
 
     # 兜底：没拿到真视频的页走本地动效，保证整本不断档
+    degraded: List[int] = []
     for page, shot, keyframe in items:
         if page.page_no in results:
             continue
@@ -110,7 +154,12 @@ def generate_batch(items: List[Tuple], out_dir: Path,
             clip = _kenburns_clip(keyframe, target, duration=shot.get("duration_s", 6))
         if clip:
             results[page.page_no] = clip
-            log(f"[videogen] 第{page.page_no}页降级为 {fallback}（真图生视频未就绪）")
+            degraded.append(page.page_no)
+            if not fatal:
+                log(f"[videogen] 第{page.page_no}页降级为 {fallback}（真图生视频未就绪）")
+    if degraded and fatal:
+        # 整本同一原因时只汇总一条，别把轨迹刷成 N 行
+        log(f"[videogen] {len(degraded)} 页降级为 {fallback}（统一原因：{fatal}）")
     return results
 
 

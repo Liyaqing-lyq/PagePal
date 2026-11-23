@@ -51,6 +51,14 @@ text2image_url = _env("TEXT2IMAGE_URL")
 text2image_api_key = _env("TEXT2IMAGE_API_KEY")
 text2image_model = _env("TEXT2IMAGE_MODEL", "gemini-3-pro-image")
 
+# 导入时自动擦除页图水印（Qwen-Image-Edit，约 0.3 元/页；关掉则成片保留原水印）
+dewatermark_enabled = _env("DEWATERMARK", "1").strip().lower() not in (
+    "0", "false", "off", "no")
+
+# PDF 导入是否跳过第 1 页封面（封面只有书名和出版社，做成视频没有信息量）
+skip_pdf_cover = _env("SKIP_PDF_COVER", "1").strip().lower() not in (
+    "0", "false", "off", "no")
+
 # 图生视频
 image2video_url = _env("IMAGE2VIDEO_URL")
 image2video_api_key = _env("IMAGE2VIDEO_API_KEY")
@@ -117,6 +125,11 @@ latency_budget = {
 image_max_retry = int(_env("IMAGE_MAX_RETRY", "2"))      # 一致性自检不过时的重试上限
 video_fallback = _env("VIDEO_FALLBACK", "kenburns")      # 视频超时降级：kenburns | static
 video_parallel = int(_env("VIDEO_PARALLEL", "4"))        # 图生视频并发等待数（整本一次提交）
+# 成片动画模式：auto(中文→分镜动画 / 英文→i2v) | layered | i2v
+# 分镜动画（layered 通道）：director 按 narrative_event 把每页排成 2-4 个镜头，
+#   整页镜头带字缓推（读字），特写镜头只取画面区（不含文字），镜头间叠化。
+#   每个镜头只做一次整体仿射，结构上不可能出现文字重影；纯本地零 API 成本。
+animation_mode = _env("ANIMATION_MODE", "auto").strip().lower()
 
 # 缓存
 qa_cache_size = int(_env("QA_CACHE_SIZE", "256"))

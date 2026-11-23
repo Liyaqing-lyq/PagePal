@@ -58,11 +58,12 @@ class ContentGuard:
                 return result
         return GuardResult(passed=True, level="pass", age_fit=config.age_default)
 
-    def wrap_output(self, text: str, deep: bool = False) -> str:
+    def wrap_output(self, text: str, deep: bool = False, lang: str = "zh") -> str:
         """对外输出统一入口：过检则原样返回，不过则替换为安全话术。
-        热链路默认只走词表快检（保延迟）；冷链路产物在 pipeline 里做 LLM 深审。"""
+        热链路默认只走词表快检（保延迟）；冷链路产物在 pipeline 里做 LLM 深审。
+        lang 跟提问语言走：英文答案被拦时不能弹一句中文安全话术。"""
         g = self.check(text, deep=deep)
-        return text if g.passed else SAFE_REPLY
+        return text if g.passed else SAFE_REPLY.get(lang, SAFE_REPLY["zh"])
 
     def _log(self, text: str, result: GuardResult):
         _audit_log.parent.mkdir(parents=True, exist_ok=True)
@@ -74,4 +75,7 @@ class ContentGuard:
             }, ensure_ascii=False) + "\n")
 
 
-SAFE_REPLY = "这个问题我们先问问爸爸妈妈好不好？"
+SAFE_REPLY = {
+    "zh": "这个问题我们先问问爸爸妈妈好不好？",
+    "en": "Let's ask a grown-up about this one together, okay?",
+}

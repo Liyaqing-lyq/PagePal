@@ -23,3 +23,5 @@ rapidocr_onnxruntime
 imageio-ffmpeg
 # TTS 降级方案（云端 TTS 未配置时使用微软公共语音合成）
 edge-tts
+# PDF 拆页（企业在导入页上传 PDF 时自动渲染成 PNG 页图）
+pypdfium2

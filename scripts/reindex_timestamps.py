@@ -10,12 +10,32 @@
 """
 
 import json
+import re
+import subprocess
 import sys
 import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-AUDIO_FADE = 0.3   # 与 compose 的 acrossfade 保持一致
+sys.path.insert(0, str(ROOT))
+
+AUDIO_FADE = 0.3   # 交叉淡化时的重叠基准，实际以成片反推为准
+
+
+def _media_seconds(p: Path) -> float:
+    """读视频/音频真实时长（ffmpeg -i 的 Duration 行）。"""
+    if not Path(p).exists():
+        return 0.0
+    try:
+        from backend.services.media import ffmpeg_exe
+        out = subprocess.run([ffmpeg_exe(), "-i", str(p)],
+                             capture_output=True, text=True, timeout=60).stderr
+        m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", out)
+        if m:
+            return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    except Exception:
+        pass
+    return 0.0
 
 
 def wav_seconds(p: Path) -> float:
@@ -35,21 +55,39 @@ def fix_book(bid: str) -> str:
     if not isinstance(segs, list):
         return "格式不是列表"
 
-    t, changed = 0.0, 0
+    # 每页在成片里真正的长度取 merged 段的时长；没有 merged 才退回音轨时长。
+    durs = []
     for s in segs:
         pno = s.get("page_no")
-        dur = wav_seconds(out / "audio" / f"p{pno:03d}.wav")
+        merged = out / "merged" / f"p{pno:03d}.mp4"
+        dur = _media_seconds(merged) or wav_seconds(out / "audio" / f"p{pno:03d}.wav")
         if dur <= 0:
             dur = max(float(s.get("t_end", 0)) - float(s.get("t_start", 0)), 6.0)
+        durs.append(dur)
+
+    # 转场有两套实现：xfade 交叉淡化会重叠，黑场兜底是硬拼、不重叠。
+    # 用「各段之和 - 成片实际长度」反推真实重叠量，两套都对得上，
+    # 不用再靠 AUDIO_FADE 猜（猜错 27 页就差 8 秒，跳页会落到别的页）。
+    total_seg = sum(durs)
+    final = _media_seconds(out / "final.mp4")
+    n = len(durs)
+    if final > 0 and n > 1 and total_seg > final:
+        overlap = (total_seg - final) / (n - 1)
+    else:
+        overlap = 0.0
+
+    t, changed = 0.0, 0
+    for s, dur in zip(segs, durs):
         old = (s.get("t_start"), s.get("t_end"))
         s["t_start"], s["t_end"] = round(max(t, 0.0), 2), round(max(t, 0.0) + dur, 2)
         if old != (s["t_start"], s["t_end"]):
             changed += 1
-        t = max(t, 0.0) + dur - AUDIO_FADE
+        t = max(t, 0.0) + dur - overlap
 
     segp.write_text(json.dumps(segs, ensure_ascii=False, indent=1), encoding="utf-8")
     total = round(max((s["t_end"] for s in segs), default=0.0), 2)
-    return f"{changed}/{len(segs)} 段时标已修正，时间轴总长 {total}s"
+    return (f"{changed}/{len(segs)} 段时标已修正，时间轴总长 {total}s，"
+            f"转场重叠 {overlap:.2f}s，成片 {final:.2f}s")
 
 
 def main():

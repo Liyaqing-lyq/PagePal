@@ -18,8 +18,10 @@ def run_query_set(book_id: str, queries: List[Dict]) -> Dict:
     results, hits, latency = [], 0, []
     for q in queries:
         t0 = time.time()
-        nlu = query_nlu.understand(q.get("text", ""))
-        text, evidences = qa.answer(book_id, nlu["query"])
+        raw = q.get("text", "")
+        nlu = query_nlu.understand(raw)
+        # 语言以原始提问为准，中文问中文答、英文问英文答
+        text, evidences = qa.answer(book_id, nlu["query"], lang=qa.lang_of(raw))
         cost = time.time() - t0
         latency.append(cost)
         page_hit = bool(evidences and q.get("expected_page") in

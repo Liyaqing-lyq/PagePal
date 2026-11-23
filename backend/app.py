@@ -228,27 +228,79 @@ def serve_audio(rel_path: str):
 
 @app.post("/api/book/import")
 async def import_book(files: list[UploadFile] = File(...)):
-    """上传绘本页图（按文件名排序即页序），触发冷链路。"""
+    """上传绘本页图或 PDF（按文件名排序即页序），触发冷链路。
+
+    PDF 会在这一层被渲染成 PNG 页图，后面的理解/生成/合成完全不感知 PDF。
+    """
+    from backend.services import pdf_split
+
     book_id = f"book_{uuid.uuid4().hex[:8]}"
     page_dir = config.OUTPUT_DIR / book_id / "pages"
+    raw_dir = config.OUTPUT_DIR / book_id / "upload"
     page_dir.mkdir(parents=True, exist_ok=True)
-    saved = []
-    for f in sorted(files, key=lambda x: x.filename or ""):
-        dst = page_dir / Path(f.filename or "page.jpg").name
+    raw_dir.mkdir(parents=True, exist_ok=True)
+
+    saved: list[Path] = []
+    pdfs: list[Path] = []
+    for f in files:
+        name = Path(f.filename or "page.jpg").name
+        dst = raw_dir / name
         with open(dst, "wb") as out:
             shutil.copyfileobj(f.file, out)
-        saved.append(dst)
+        if pdf_split.is_pdf(dst):
+            pdfs.append(dst)
+        else:
+            shutil.copyfile(dst, page_dir / name)
+            saved.append(page_dir / name)
+
+    if pdfs:
+        try:
+            saved += pdf_split.split_uploads(pdfs, page_dir)
+        except RuntimeError as e:
+            raise HTTPException(400, str(e))
+
+    saved = sorted(saved, key=pdf_split.natural_key)
+    if not saved:
+        raise HTTPException(400, "没有可用的页图：请上传 jpg/png 或 PDF")
+
+    # 封面页只有书名/出版社/水印，做成视频没有信息量，还会让第一屏就是一张
+    # 带水印的封面。跳过它并把页图重编成连续文件名，保证 page_no、pages_edit、
+    # 段级索引三者始终一一对应（错一位整套时间轴都会歪）。
+    if pdfs and config.skip_pdf_cover and len(saved) > 1:
+        cover = saved.pop(0)
+        try:
+            if cover.exists():
+                cover.rename(raw_dir / cover.name)   # 封面留档在 upload/，不进流水线
+        except OSError:
+            pass
+        for i, p in enumerate(saved, 1):
+            dst = page_dir / f"page{i:03d}{p.suffix or '.png'}"
+            if p != dst:
+                try:
+                    p.rename(dst)
+                except OSError:
+                    dst = p
+            saved[i - 1] = dst
 
     from backend.orchestrator.pipeline import ColdPipeline
     bus = TraceBus()
     _jobs[book_id] = {"status": "running", "trace_id": bus.run_id, "pages": len(saved)}
     asyncio.get_event_loop().run_in_executor(None, _run_pipeline, book_id, saved, bus)
-    return {"book_id": book_id, "pages": len(saved), "trace_id": bus.run_id}
+    return {"book_id": book_id, "pages": len(saved), "trace_id": bus.run_id,
+            "from_pdf": len(pdfs)}
 
 
 def _run_pipeline(book_id, pages, bus: TraceBus):
     from backend.orchestrator.pipeline import ColdPipeline
     try:
+        # 先擦水印再进流水线：imagegen 的原画直通优先读 pages_edit/，
+        # 这一步不做的话，成片和阅读界面拿到的都是带赛题水印的原页。
+        if config.dewatermark_enabled:
+            from backend.services import dewatermark
+            with bus.step("dewatermark", pages=len(pages)):
+                dewatermark.run(
+                    config.OUTPUT_DIR / book_id,
+                    log=lambda m: bus.emit("dewatermark", "progress", msg=m))
         result = ColdPipeline(bus).run(book_id, pages)
         _jobs[book_id].update(status="ready", result=result)
     except Exception as e:
@@ -256,12 +308,74 @@ def _run_pipeline(book_id, pages, bus: TraceBus):
         bus.emit("pipeline", "fail", book_id=book_id, error=str(e)[:300])
 
 
+def _trace_progress(trace_id: str, total: int) -> dict:
+    """从编排轨迹反推「现在在第几页、在做什么」。
+
+    以前 pipeline-status 只回 running/ready/failed，12 页的书要跑十几分钟，
+    前端除了「处理中…」什么都不显示，看起来就像卡死。这里不改流水线，
+    只把已经写进 trace 的事件汇总成人类可读的进度。
+    """
+    path = config.TRACE_DIR / f"{trace_id}.jsonl"
+    rows = []
+    try:
+        with path.open(encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    try:
+                        rows.append(json.loads(line))
+                    except ValueError:
+                        pass
+    except OSError:
+        pass
+    if not rows:
+        return {"stage": "正在启动…", "idle_s": 0}
+
+    last_ts = max((r.get("ts") or 0) for r in rows)
+    idle_s = max(0, int(time.time() - last_ts)) if last_ts else 0
+
+    def ok_count(agent: str) -> int:
+        return sum(1 for r in rows if r.get("agent") == agent
+                   and r.get("event") == "ok")
+
+    ocr_done = min(ok_count("ocr"), total)
+    voice_done = min(ok_count("voice"), total)
+    video_done = sum(1 for r in rows if r.get("agent") == "videogen"
+                     and "出队完成" in (r.get("msg") or ""))
+    submitted = 0
+    for r in rows:
+        m = re.search(r"已提交\s*(\d+)\s*条", r.get("msg") or "")
+        if m:
+            submitted = int(m.group(1))
+
+    composing = any(r.get("agent") == "compose" for r in rows)
+    in_video = any(r.get("agent") == "videogen" for r in rows)
+    in_generate = any(r.get("agent") in ("storyboard", "imagegen", "voice")
+                      for r in rows)
+
+    if composing:
+        stage = "正在合成成片（最后一步）"
+    elif in_video:
+        stage = (f"正在生成视频 {video_done}/{submitted or total} 页"
+                 f"（已提交 {submitted} 条，出队 {video_done} 条）")
+    elif in_generate:
+        stage = f"正在生成画面与配音 {voice_done}/{total} 页"
+    else:
+        stage = f"正在识别画面文字 {ocr_done}/{total} 页"
+    return {"stage": stage, "idle_s": idle_s, "events": len(rows)}
+
+
 @app.get("/api/book/{book_id}/pipeline-status")
 def pipeline_status(book_id: str):
     job = _jobs.get(book_id)
     if not job:
-        raise HTTPException(404, "unknown book")
-    return job
+        # 服务重启会让内存里的任务表清空，旧页面还在轮询时给个明确说法，
+        # 别让它一直转圈或静默 404。
+        raise HTTPException(404, "任务已失效（服务重启过或 book_id 不存在）")
+    out = dict(job)
+    if out.get("status") == "running":
+        out.update(_trace_progress(out.get("trace_id", ""), out.get("pages", 0)))
+    return out
 
 
 @app.get("/api/orchestrator/trace")
@@ -318,6 +432,10 @@ def book_artifacts(book_id: str):
     pages = []
     for p in data["pages"]:
         no = int(p["page_no"])
+        # 索引里有这本书的段、但这一页没有段 → 成片里没有它（例如补救时跳过封面），
+        # 不要让它在翻页列表里占位，否则页数和时间轴会和成片对不上。
+        if segs and no not in segs:
+            continue
         seg = segs.get(no)
         rec = {
             "page_no": no,
@@ -413,10 +531,15 @@ async def qa_stream(body: dict):
         from backend.agents.safety.guard import ContentGuard
         guard = ContentGuard()
         nlu = query_nlu.understand(question)
-        yield f"data: {json.dumps({'stage': 'nlu', 'intent': nlu['intent']}, ensure_ascii=False)}\n\n"
+        # 语言以「用户原始提问」为准（NLU 改写后的 query 可能换过说法），
+        # 中文问中文答、英文问英文答，并把 lang 下发前端同步提示语与 TTS。
+        lang = qa.lang_of(question)
+        yield "data: " + json.dumps(
+            {"stage": "nlu", "intent": nlu["intent"], "lang": lang},
+            ensure_ascii=False) + "\n\n"
 
-        text, evidences = qa.answer(book_id, nlu["query"])
-        text = guard.wrap_output(text)
+        text, evidences = qa.answer(book_id, nlu["query"], lang=lang)
+        text = guard.wrap_output(text, lang=lang)
         # 逐句流式下发，前端边收边请求 TTS（首字出声 < 2s 的关键）
         for sentence in _sentences(text):
             yield f"data: {json.dumps({'stage': 'answer', 'text': sentence}, ensure_ascii=False)}\n\n"
@@ -432,9 +555,12 @@ async def qa_stream(body: dict):
             }
             yield "data: " + json.dumps(evidence_payload, ensure_ascii=False) + "\n\n"
         # 历史里配"证据画面"：优先用答案自己引用的第一页
-        cited = re.search(r"第\s*(\d+)\s*页", text or "")
-        ev_page = int(cited.group(1)) if cited else (
-            evidences[0].page_no if evidences else None)
+        cited = re.search(r"第\s*(\d+)\s*页|\bPage\s*(\d+)\b", text or "", re.I)
+        if cited:
+            cited_page = int(cited.group(1) or cited.group(2))
+        else:
+            cited_page = None
+        ev_page = cited_page or (evidences[0].page_no if evidences else None)
         ev_img = _page_image(book_id, ev_page) if ev_page else None
         store.append_history(session_id, QARecord(
             session_id=session_id, role="assistant", text=text,
@@ -514,18 +640,20 @@ async def eval_query(body: dict):
 
     t1 = time.time()
     from backend.agents.interaction import qa as qa_mod
-    text, evidences = qa_mod.answer(book_id, question)
+    # 评测接口没有 NLU 改写，语言直接按用户提问判定
+    text, evidences = qa_mod.answer(book_id, question, lang=qa_mod.lang_of(question))
     qa_ms = int((time.time() - t1) * 1000)
 
     audio_url = ""
     if body.get("with_audio"):
-        from backend.agents.generation.voice import _edge_tts
+        from backend.agents.generation.voice import _edge_tts, _edge_voice, _is_english
         from backend.services.voice_client import create_tts_generator, voice_for_role
         out = config.OUTPUT_DIR / book_id / "history" / session_id / \
             f"a_{int(time.time() * 1000)}.wav"
         out.parent.mkdir(parents=True, exist_ok=True)
+        en_text = _is_english(text)
         ok = False
-        if _endpoint_ready(config.tts_api_url):
+        if _endpoint_ready(config.tts_api_url) and not en_text:
             try:
                 gen = create_tts_generator(config.tts_api_url, config.tts_api_key,
                                            config.tts_model)
@@ -534,8 +662,7 @@ async def eval_query(body: dict):
             except Exception:
                 ok = False
         if not ok:
-            from backend.agents.generation.voice import _edge_tts as _et
-            ok = bool(_et(text, out))
+            ok = bool(_edge_tts(text, out, _edge_voice("narrator", text)))
         audio_url = f"/api/audio/{quote(out.relative_to(config.OUTPUT_DIR).as_posix())}" \
             if ok else ""
 
@@ -745,7 +872,7 @@ def tts(body: dict):
     """单句合成（供前端试听/热链路用）：优先云端端点，失败退 edge-tts。
     body.voice 传注册音色的 uri 时，用该音色合成（亲子声线）。"""
     from backend.services.voice_client import create_tts_generator, voice_for_role
-    from backend.agents.generation.voice import _edge_tts
+    from backend.agents.generation.voice import _edge_tts, _edge_voice, _is_english
     from backend.services.text_clean import speakable, is_speakable
     text = speakable(body.get("text", ""))
     if not is_speakable(text):
@@ -753,8 +880,11 @@ def tts(body: dict):
     out = config.OUTPUT_DIR / "tts_cache" / f"{uuid.uuid4().hex[:10]}.wav"
     out.parent.mkdir(parents=True, exist_ok=True)
     custom_voice = (body.get("voice") or "").strip()
+    # 云端 CosyVoice 是中文音色，读英文单词会逐字母念/串味。英文问答的答案
+    # 直接走 edge-tts 英文音色；家长克隆音色是用户主动选的，仍按用户选择走云端。
+    en_text = _is_english(text)
     ok = False
-    if _endpoint_ready(config.tts_api_url):
+    if _endpoint_ready(config.tts_api_url) and not (en_text and not custom_voice):
         gen = create_tts_generator(config.tts_api_url, config.tts_api_key,
                                    config.tts_model)
         if gen is not None:
@@ -766,7 +896,7 @@ def tts(body: dict):
             except Exception:
                 ok = False
     if not ok:
-        ok = _edge_tts(text, out)
+        ok = _edge_tts(text, out, _edge_voice(body.get("role", "narrator"), text))
     if not ok:
         raise HTTPException(502, "tts failed")
     return FileResponse(str(out), media_type="audio/wav")

@@ -229,11 +229,11 @@
   </div>
 
   <div class="card full">
-    <h2>导入绘本 <span class="tip">上传页图（按文件名排序即页序），自动跑冷链路：理解 → 记忆 → 视频 → 配音 → 索引</span></h2>
+    <h2>导入绘本 <span class="tip">上传页图或 PDF（按文件名排序即页序），自动跑冷链路：理解 → 记忆 → 视频 → 配音 → 索引</span></h2>
     <div class="import-row">
-      <input type="file" id="import-files" accept="image/*" multiple>
+      <input type="file" id="import-files" accept="image/*,.pdf,application/pdf" multiple>
       <button id="import-btn" onclick="doImport()">开始处理</button>
-      <label class="hint">建议 JPG/PNG，文件名按页序命名（page1、page2…）</label>
+      <label class="hint">支持 JPG/PNG/PDF；PDF 会自动拆页，文件名按页序命名（page1、page2…）</label>
     </div>
     <div id="import-out" class="import-out">选择绘本页图后点击「开始处理」，处理进度会显示在这里。</div>
   </div>
@@ -341,10 +341,18 @@ async function doImport() {
     const r = await fetch("/api/book/import", { method: "POST", body: fd });
     const res = await r.json();
     out.textContent = `绘本 ${res.book_id} 处理中… 共 ${res.pages} 页\n`;
+    const startedAt = Date.now();
     if (_pollTimer) clearInterval(_pollTimer);
     _pollTimer = setInterval(async () => {
       try {
-        const s = await (await fetch(`/api/book/${res.book_id}/pipeline-status`)).json();
+        const resp = await fetch(`/api/book/${res.book_id}/pipeline-status`);
+        if (!resp.ok) {
+          clearInterval(_pollTimer); _pollTimer = null;
+          out.textContent = "⚠ 任务已失效：服务重启过，之前那次处理被中断了。\n" +
+                            "请重新选择 PDF 上传一次（已切回原画直通，会快很多）。";
+          return;
+        }
+        const s = await resp.json();
         if (s.status === "ready") {
           clearInterval(_pollTimer); _pollTimer = null;
           const rr = s.result || {};
@@ -354,6 +362,13 @@ async function doImport() {
         } else if (s.status === "failed") {
           clearInterval(_pollTimer); _pollTimer = null;
           out.textContent += "✘ 处理失败：" + (s.error || "未知错误") + "\n（下方轨迹面板可定位失败环节）";
+        } else {
+          const sec = Math.floor((Date.now() - startedAt) / 1000);
+          const clock = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+          let hint = "";
+          if (s.idle_s > 120) hint = `\n⚠ 已 ${Math.floor(s.idle_s / 60)} 分钟没有新事件，可能卡住了，看下方轨迹面板`;
+          out.textContent = `绘本 ${res.book_id} 处理中… 共 ${res.pages} 页\n` +
+                            `${s.stage || "正在启动…"}　已用时 ${clock}${hint}`;
         }
       } catch (e) { /* 网络抖动忽略，下个周期重试 */ }
     }, 4000);

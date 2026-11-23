@@ -14,7 +14,10 @@ _FILLERS = re.compile(r"(呀|哦|呢|吧|啊|嗯+|诶+|哈+|嘻嘻|嘿嘿)+")
 _INTENTS = {
     "find_scene": re.compile(
         r"(哪一页|第几页|在哪里|哪段|哪一段|跳到|找到|找一找|找找|"
-        r"找.*画面|哪里有|哪一页有|帮我找|翻到|放到第|放第|带我.*页)"),
+        r"找.*画面|哪里有|哪一页有|帮我找|翻到|放到第|放第|带我.*页|"
+        r"\bfind\b|show me|which page|take me to|jump to|go to page|"
+        r"page with|where is|where are|where's)",
+        re.I),
 }
 
 
@@ -31,7 +34,8 @@ def understand(question: str) -> dict:
     # 太短/太口语的 query 用小模型改写，检索召回才有戏
     llm = LLMClient(model=config.llm_lite_model)
     result = llm.call_json(
-        f"小朋友问绘本时说：\"{question}\"。请改写成适合检索的完整问句，保持原意。"
+        f"小朋友问绘本时说：\"{question}\"。请改写成适合检索的完整问句，保持原意，"
+        "且必须与提问使用同一种语言（中文提问输出中文，英文提问输出英文）。"
         '只输出 JSON：{"query": "..."}', max_new_token=64)
     if result and result.get("query"):
         return {"query": result["query"], "intent": intent}

@@ -62,6 +62,9 @@ def merge(shots: List[Tuple], out_dir: Path, fade: bool = True,
     if transition == "xfade" and all(d > 1.2 for d in durs):
         if _concat_xfade(page_files, durs, final):
             return final
+        # 段数多时一次写完整条 filter 会栈溢出，改两两串联再试一遍
+        if _concat_xfade_chain(page_files, durs, final):
+            return final
 
     # 退回方案：逐页烧黑场淡入淡出后顺序拼接
     page_files = []
@@ -94,7 +97,9 @@ def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, page_no: in
 
     cmd = [ffmpeg_exe(), "-y"]
     if has_audio:
-        # 片段比旁白短时循环补足，-shortest 让画面跟着旁白收尾
+        # 片段比旁白短时循环补足；用 -t 钉死本页时长。
+        # 只靠 -shortest 不靠谱：-stream_loop -1 搭配 -shortest 会多播小半轮，
+        # 每页多出约 2 秒，27 页累计能让成片比时间轴长 28 秒，跳页就全错位了。
         cmd += ["-stream_loop", "-1", "-i", str(clip), "-i", str(audio)]
     else:
         cmd += ["-i", str(clip)]
@@ -102,7 +107,8 @@ def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, page_no: in
             "-c:v", "libx264", "-preset", "fast", "-crf", "20"]
     if has_audio:
         cmd += ["-af", af, "-map", "1:a:0",
-                "-c:a", "aac", "-b:a", "128k", "-shortest"]
+                "-c:a", "aac", "-b:a", "128k", "-shortest",
+                "-t", f"{dur:.3f}"]
     else:
         cmd += ["-an", "-t", "5"]
     cmd += [str(target)]
@@ -181,5 +187,55 @@ def _concat_xfade(files: List, durs: List[float], target: Path,
         subprocess.run(cmd, check=True, capture_output=True, timeout=900)
         return target.exists() and target.stat().st_size > 0
     except Exception as e:
-        print(f"[compose] 交叉淡化失败，退回黑场转场: {e}")
+        print(f"[compose] 单次交叉淡化失败（多为段数过多导致 filter 栈溢出）: {e}")
         return False
+
+
+def _concat_xfade_chain(files: List, durs: List[float], target: Path,
+                        fade: float = 0.6, audio_fade: float = 0.3) -> bool:
+    """两两串联的 xfade：每次只合并「已合成结果 + 下一段」。
+
+    27 页的书一把梭写 27 路 filter_complex，ffmpeg 会直接崩
+    （exit 3221225725 / 0xC00000FD，栈溢出），只能退回黑场硬拼，页间闪黑。
+    拆成 N-1 次双输入合并后，每步复杂度恒定，画面仍是真正的交叉淡化。
+    """
+    if len(files) < 2 or len(files) != len(durs):
+        return False
+    tmp_dir = target.parent / "_xfade_tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    acc = Path(files[0])
+    acc_dur = durs[0]
+    try:
+        for i in range(1, len(files)):
+            offset = acc_dur - fade
+            if offset <= 0:
+                return False
+            out = tmp_dir / f"step{i:03d}.mp4"
+            cmd = [ffmpeg_exe(), "-y", "-i", str(acc), "-i", str(files[i]),
+                   "-filter_complex",
+                   f"[0:v][1:v]xfade=transition=fade:duration={fade}:"
+                   f"offset={offset:.3f}[v];"
+                   f"[0:a][1:a]acrossfade=d={audio_fade}:c1=tri:c2=tri[a]",
+                   "-map", "[v]", "-map", "[a]",
+                   "-c:v", "libx264", "-preset", "fast", "-crf", "20",
+                   "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+                   str(out)]
+            r = subprocess.run(cmd, capture_output=True)
+            if r.returncode != 0:
+                print(f"[compose] 链式转场第{i}步失败: "
+                      f"{r.stderr.decode('utf-8', 'ignore')[-200:]}")
+                return False
+            acc = out
+            acc_dur = acc_dur + durs[i] - fade
+        acc.replace(target)
+        return target.exists() and target.stat().st_size > 0
+    finally:
+        for f in tmp_dir.glob("*.mp4"):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+        try:
+            tmp_dir.rmdir()
+        except OSError:
+            pass

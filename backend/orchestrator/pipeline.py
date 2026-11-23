@@ -2,7 +2,9 @@
 节点按序执行、页内失败自动降级不阻塞后续页；每个节点走 TraceBus 留痕。
 （后续如换 LangGraph，节点函数签名不变，直接平移。）"""
 
+import os
 import time
+import wave
 from pathlib import Path
 from typing import List, Optional
 
@@ -10,6 +12,17 @@ from backend import config
 from backend.orchestrator.trace import TraceBus
 from backend.schemas import PageData, CharacterCard, StoryBible, VideoSegment
 from backend.storage.store import Store
+
+
+def _wav_duration(path) -> float:
+    """让动画片段长度跟真实配音对齐，避免 6 秒动画被 -stream_loop 循环重复。"""
+    if not path:
+        return 0.0
+    try:
+        with wave.open(str(path)) as w:
+            return w.getnframes() / float(w.getframerate() or 16000)
+    except Exception:
+        return 0.0
 
 
 class ColdPipeline:
@@ -59,7 +72,6 @@ class ColdPipeline:
         # 冷链路的成片音轨是"烙死"的，一旦用家长音色渲染，切换音色就失效
         # （用户反馈：切了声音，放出来还是家长的声音）。所以默认用系统音色；
         # 要录一版"家长亲自讲"的成片时，设 PAGEPAL_NARRATOR_CLONE=1 再跑。
-        import os
         narrator_voice = None
         if os.environ.get("PAGEPAL_NARRATOR_CLONE", "").lower() in ("1", "true", "yes"):
             voices = Store(config.DATA_DIR).voices()
@@ -119,7 +131,15 @@ class ColdPipeline:
             with self.bus.step("ocr", page=p.name, book_id=book_id):
                 ocr_result = self.ocr.extract(p)
             with self.bus.step("vlm", page=p.name, book_id=book_id):
-                vlm_result = self.vlm.describe_page(p, ocr_result)
+                try:
+                    vlm_result = self.vlm.describe_page(p, ocr_result)
+                except Exception as e:
+                    # 上游抖动三次重试仍失败时，不能让整本书在最后一页全盘报废。
+                    # 这一页退化为纯文字理解（画面区域置空），其余页照常推进；
+                    # 轨迹里留 fallback 事件，事后能一眼看出哪页降级了。
+                    self.bus.emit("vlm", "fallback", page=p.name,
+                                  msg=f"视觉理解不可用，改用文字理解：{type(e).__name__}: {str(e)[:130]}")
+                    vlm_result = self.vlm._by_text_llm(ocr_result)
             page = PageData(book_id=book_id, page_no=len(pages) + 1,
                             image_path=str(p), **{**ocr_result, **vlm_result})
             g = self.guard.check(page.vlm_description)
@@ -157,12 +177,36 @@ class ColdPipeline:
             prev_keyframe = keyframe
             self.bible.tick(bible, page, shot)                          # 翻页更新圣经
 
-        # 阶段二：整本一次性提交图生视频、并行等出队（排队才是瓶颈，串行会线性叠加）
+        # 阶段二：把理解层的区域数据变成动画。
+        # redraw（纯文生图重绘）必须配 i2v：画面已经是 AI 重新画的、不含印刷
+        # 正文，只有真图生视频才能让它"动起来"，分镜裁切/抠像都退回"拿插画做动画"。
+        # auto：中文带正文文字的书走分镜动画（真 i2v 会毁教学文字）；
+        #       英文单页插画 / 无字书仍走 i2v。
+        mode = config.animation_mode
+        if os.environ.get("KEYFRAME_MODE", "").strip().lower() == "redraw":
+            mode = "i2v"
+        elif mode == "auto":
+            mode = "layered" if book_lang == "zh" else "i2v"
         with self.bus.step("videogen", pages=len(plan)):
-            clips = self.videogen.generate_batch(
-                [(p["page"], p["shot"], p["keyframe"]) for p in plan],
-                out_dir, fallback=config.video_fallback,
-                log=lambda m: self.bus.emit("videogen", "progress", msg=m))
+            if mode == "layered":
+                from backend.agents.generation import animator
+                for it in plan:
+                    dur = _wav_duration(it.get("audio"))
+                    if dur > 0:
+                        it["shot"]["duration_s"] = dur
+                self.bus.emit("videogen", "progress",
+                              msg=f"[director] 角色抠像动画：{len(plan)} 页，"
+                                  f"逐页抠出人物做独立表演（背景/文字静止），"
+                                  f"抠图失败的页自动退回分镜镜头")
+                clips = animator.generate_batch(
+                    [(p["page"], p["shot"], p["keyframe"]) for p in plan],
+                    out_dir,
+                    log=lambda m: self.bus.emit("videogen", "progress", msg=m))
+            else:
+                clips = self.videogen.generate_batch(
+                    [(p["page"], p["shot"], p["keyframe"]) for p in plan],
+                    out_dir, fallback=config.video_fallback,
+                    log=lambda m: self.bus.emit("videogen", "progress", msg=m))
         shots = [(p["page"], p["shot"], clips.get(p["page"].page_no), p["audio"])
                  for p in plan]
 

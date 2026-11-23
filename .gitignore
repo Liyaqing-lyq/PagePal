@@ -33,3 +33,12 @@ pagepal-deploy-*.zip
 
 # 评测与重跑日志（临时产物，不入库）
 eval/*.log
+eval/*.png
+eval/pdf_split_test/
+eval/shot_cn/
+
+# 模型权重（176MB，本地自行下载，绝不入库）
+models/
+
+# 参赛原始素材与本地拆页（体积大、含第三方 PDF 版权内容）
+test_books/

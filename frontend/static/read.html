@@ -176,10 +176,12 @@
     object-fit: contain; background: #2b2118; display: none; z-index: 6;
   }
   .screen.show-page .pageimg { display: block; }
-  .hl-layer { position: absolute; inset: 0; pointer-events: none; z-index: 7; display: none; }
+  /* 尺寸由 JS 按 object-fit: contain 的实际显示区设置（见 fitPageLayer），
+     不能写 inset: 0 —— 2:1 的跨页图放进 16:9 屏幕上下有黑边，铺满会导致框整体错位。 */
+  .hl-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 7; display: none; }
   .screen.show-page .hl-layer { display: block; }
   .hl-box {
-    position: absolute; border: 3px solid #f2a03d; border-radius: 8px;
+    position: absolute; border: 3px solid #f2a03d; border-radius: 8px; box-sizing: border-box;
     background: rgba(245, 195, 86, .26);
     box-shadow: 0 0 0 2px rgba(255, 255, 255, .75), 0 4px 14px rgba(120, 80, 20, .25);
     animation: hl-breathe 1.4s ease-in-out infinite;
@@ -265,6 +267,7 @@
   .controls #btn-prev:hover { background: #f6e2c2; border-color: var(--tan); color: #8a5f1f; }
   .controls #btn-next { background: var(--accent); border-color: var(--accent); color: #fff; }
   .controls #btn-next:hover { background: var(--accent-deep); border-color: var(--accent-deep); color: #fff; }
+  .controls #btn-auto.on { background: #e8f3e6; border-color: #a9cf9f; color: #3f6b34; }
   .controls .pager {
     font-size: 15.5px; color: #7a6547; min-width: 96px; text-align: center;
     background: var(--tan-soft); border: 1.5px solid #ecd9b4; border-radius: 999px; padding: 7px 10px;
@@ -598,6 +601,7 @@
       <button id="btn-prev" class="page-btn">← 上一页</button>
       <span class="pager" id="pager">第 1 / 1 页</span>
       <button id="btn-next" class="page-btn">下一页 →</button>
+      <button id="btn-auto" class="page-btn" title="打开后每页播完自动翻页">连播</button>
       <button id="btn-find" class="page-btn">找一找</button>
     </div>
     <div class="find-bar" id="find-bar">
@@ -616,8 +620,12 @@ let book = null;          // artifacts 数据
 let pageIdx = 0;          // 当前页下标
 let pageAudio = new Audio();
 let qaStreaming = false;
+let qaLang = "zh";       // 当前问答语言：由后端按用户提问判定后随 SSE 下发
 let reading = false;
 let tapMode = false;
+let autoPlay = false;     // 默认手动：翻页只看画面，点播放才播本页
+let pageStart = 0;        // 本书页在视频里的起点（整片兜底时用）
+let pageEnd = 0;          // 本书页在视频里的终点，0 表示播到自然结束
 
 /* ---------------- 伴读小伙伴「咕咕」 ---------------- */
 const owl = Companion.mount({
@@ -781,17 +789,18 @@ function goPage(i) {
 
   const player = $("player");
   const src = p.clip || book.final_video;
+  // 单页片段：本页视频从头播；整片兜底：只播 [t_start, t_end) 这段
+  pageStart = p.clip ? 0 : (p.t_start || 0);
+  pageEnd = p.clip ? 0 : (p.t_end || 0);
   if (src) {
     $("placeholder").style.display = "none";
     if (player.dataset.src !== src) {
       player.dataset.src = src;
       player.src = src;
     }
-    if (!p.clip && p.t_end) {
-      // 无单页片段时，在整片里定位到本页时间窗
-      player.onloadedmetadata = () => { player.currentTime = p.t_start || 0; };
-    }
-    player.play().catch(() => {});
+    // 翻页只切画面，停在本书页第一帧；开播交给播放键或「连播」
+    pauseAtPageStart();
+    if (autoPlay) player.play().catch(() => {});
   } else {
     player.removeAttribute("src");
     player.dataset.src = "";
@@ -803,6 +812,45 @@ function goPage(i) {
   $("guide-feedback").style.display = "none";
   loadGuide(p);
 }
+
+/* 翻页后把播放器钉在本页第一帧（不动），避免"翻过去就自己往下播" */
+function pauseAtPageStart() {
+  const player = $("player");
+  player.pause();
+  const seek = () => {
+    try {
+      const t = (pageStart || 0) + 0.03;
+      if (Math.abs(player.currentTime - t) > 0.15) player.currentTime = t;
+    } catch (e) { /* 元数据还没到时忽略 */ }
+  };
+  if (player.readyState >= 1) seek();
+  else player.addEventListener("loadedmetadata", seek, { once: true });
+}
+
+// 整片兜底模式：播到本页时间窗末尾就停（否则会一路播到全书结束）
+$("player").addEventListener("timeupdate", () => {
+  const player = $("player");
+  if (!pageEnd || player.paused) return;
+  if (player.currentTime >= pageEnd - 0.08) {
+    player.pause();
+    if (autoPlay) turnTo(pageIdx + 1);
+  }
+});
+
+// 单页片段模式：播完自然结束，连播开着就翻下一页
+$("player").addEventListener("ended", () => {
+  if (autoPlay && book && pageIdx < book.pages.length - 1) turnTo(pageIdx + 1);
+});
+
+$("btn-auto").onclick = () => {
+  autoPlay = !autoPlay;
+  const btn = $("btn-auto");
+  btn.classList.toggle("on", autoPlay);
+  btn.textContent = autoPlay ? "连播中" : "连播";
+  const player = $("player");
+  if (autoPlay) player.play().catch(() => {});
+  else player.pause();
+};
 
 $("btn-prev").onclick = () => turnTo(pageIdx - 1);
 $("btn-next").onclick = () => turnTo(pageIdx + 1);
@@ -937,6 +985,12 @@ async function sendGuide() {
 }
 
 /* ---------------- 带出处问答（SSE） ---------------- */
+// 出处行在模型输出里是单独一行（\n），innerHTML 会折叠空白，显式转成 <br>；
+// 中文「出处：」与英文「Source:」都能正确换行显示。
+function qaAnswerHtml(a) {
+  return escapeHtml(a).replace(/\n/g, "<br>");
+}
+
 $("qa-send").onclick = askQuestion;
 $("qa-input").addEventListener("keydown", (e) => { if (e.key === "Enter") askQuestion(); });
 
@@ -976,7 +1030,9 @@ async function loadHistory() {
       const img = a && a.image_url
         ? `<img class="hist-img" src="${escapeAttr(a.image_url)}" alt="证据画面" loading="lazy">` : "";
       const ans = a
-        ? escapeHtml(a.text).replace(/(出处：[^\n<]*)/g, '<span class="cite">$1</span>') : "";
+        ? escapeHtml(a.text)
+            .replace(/(出处：[^\n<]*|Source:[^\n<]*)/g, '<span class="cite">$1</span>')
+            .replace(/\n/g, "<br>") : "";
       html += `<div class="hist-item"><div class="hist-q">${escapeHtml(r.text)}${play}</div>
         <div class="hist-a">${ans}${img}</div></div>`;
     }
@@ -1002,10 +1058,15 @@ async function askQuestion(text) {
   if (typeof text !== "string") $("qa-input").value = question;
 
   qaStreaming = true;
+  // 先按提问本地判一次（第一句提示语要立刻跟上），SSE 的 nlu 事件再以后端判定为准
+  qaLang = /[\u4e00-\u9fff]/.test(question) ? "zh"
+           : (/[A-Za-z]{3,}/.test(question) ? "en" : "zh");
+  const isEn = () => qaLang === "en";
   $("qa-send").disabled = true;
   $("qa-answer").innerHTML = '<span class="cursor"></span>';
   $("qa-sources").innerHTML = "";
-  owl.say("让我翻翻书找一找…", { mood: "think", ttl: 8000 });
+  owl.say(isEn() ? "Let me look through the book…" : "让我翻翻书找一找…",
+          { mood: "think", ttl: 8000 });
   let answer = "";
 
   try {
@@ -1032,14 +1093,19 @@ async function askQuestion(text) {
         try { evt = JSON.parse(line.slice(5)); } catch (e) { continue; }
         if (evt.stage === "nlu") {
           qaIntent = evt.intent || "qa";
+          if (evt.lang === "zh" || evt.lang === "en") qaLang = evt.lang;
         } else if (evt.stage === "answer") {
+          // 英文按句子流式下发，句间要补空格，否则会拼成 "castle!He"
+          if (isEn() && answer && !/\s$/.test(answer) && /^[A-Za-z0-9]/.test(evt.text)) {
+            answer += " ";
+          }
           answer += evt.text;
-          $("qa-answer").innerHTML = escapeHtml(answer) + '<span class="cursor"></span>';
+          $("qa-answer").innerHTML = qaAnswerHtml(answer) + '<span class="cursor"></span>';
         } else if (evt.stage === "evidence") {
           const segs = evt.segments || [];
           if (segs.length) firstPage = segs[0].page_no;
           $("qa-sources").innerHTML = segs.map(s =>
-            `<button class="src" data-page="${s.page_no}">第${s.page_no}页</button>`).join("");
+            `<button class="src" data-page="${s.page_no}">${isEn() ? "Page " : "第"}${s.page_no}${isEn() ? "" : "页"}</button>`).join("");
           $("qa-sources").querySelectorAll(".src").forEach(el => el.onclick = () => {
             const idx = book.pages.findIndex(p => p.page_no === +el.dataset.page);
             if (idx >= 0) turnTo(idx);
@@ -1051,13 +1117,20 @@ async function askQuestion(text) {
               turnTo(idx);
               setTimeout(() => {
                 const p = book.pages[idx];
-                // 从「找到搭了九块积木的画面」里抠出关键词
-                let kw = (question.match(/找到(.+?)的?画面/) ||
-                          question.match(/找一找(.+)/) || [])[1] || "";
-                kw = kw.replace(/(哪一页|第几页|在哪里|画面|找到|找一找|找找|帮我|请|给我|的|了)/g,
-                                "").trim().slice(0, 8);
+                // 从「找到搭了九块积木的画面」/ "find the picture of the tower" 抠关键词
+                let kw = "";
+                if (isEn()) {
+                  kw = ((question.match(/\b(?:find|show me|which page has|page with)\b(?:the)?\s*(?:picture|scene|page)?\s*(?:of|with)?\s*(.+)/i) || [])[1] || "")
+                    .replace(/\b(the|picture|scene|page|of|with|please|me|where|is|on|in)\b/gi, "")
+                    .replace(/[?.!]/g, "").trim().slice(0, 20);
+                } else {
+                  kw = (question.match(/找到(.+?)的?画面/) ||
+                        question.match(/找一找(.+)/) || [])[1] || "";
+                  kw = kw.replace(/(哪一页|第几页|在哪里|画面|找到|找一找|找找|帮我|请|给我|的|了)/g,
+                                  "").trim().slice(0, 8);
+                }
                 const blocks = kw ? (p.ocr_blocks || [])
-                  .filter(b => (b.text || "").includes(kw)) : [];
+                  .filter(b => (b.text || "").toLowerCase().includes(kw.toLowerCase())) : [];
                 if (blocks.length) highlightBlocks(p, blocks);
                 else if (p.page_image || p.image) {
                   const img = $("pageimg"), src = p.page_image || p.image;
@@ -1076,12 +1149,15 @@ async function askQuestion(text) {
         }
       }
     }
-    $("qa-answer").innerHTML = escapeHtml(answer);
+    $("qa-answer").innerHTML = qaAnswerHtml(answer);
     if (answer) {
-      owl.say(firstPage ? `找到啦！答案就在第 ${firstPage} 页。` : "找到啦，你看看对不对？", {
+      const head = isEn()
+        ? (firstPage ? `Found it! The answer is on page ${firstPage}.` : "Found it! What do you think?")
+        : (firstPage ? `找到啦！答案就在第 ${firstPage} 页。` : "找到啦，你看看对不对？");
+      owl.say(head, {
         mood: "happy", ttl: 9000,
         chips: firstPage ? [{
-          label: `跳到第 ${firstPage} 页`,
+          label: isEn() ? `Go to page ${firstPage}` : `跳到第 ${firstPage} 页`,
           action: () => {
             const idx = book.pages.findIndex(p => p.page_no === firstPage);
             if (idx >= 0) turnTo(idx);
@@ -1089,7 +1165,9 @@ async function askQuestion(text) {
         }] : [],
       });
     } else {
-      owl.say("这个书里好像没讲哦，换个问题问问看？", { mood: "confused", ttl: 8000 });
+      owl.say(isEn() ? "I don't think the book tells us that. Try another question?"
+                     : "这个书里好像没讲哦，换个问题问问看？",
+              { mood: "confused", ttl: 8000 });
     }
   } catch (e) {
     $("qa-answer").innerHTML = "";
@@ -1125,14 +1203,17 @@ $("screen").addEventListener("click", async (e) => {
   const rect = $("screen").getBoundingClientRect();
   // 底部 48px 是原生播放控件，别把点播放条当成点画面
   if (e.clientY > rect.bottom - 48) return;
-  const x = (e.clientX - rect.left) / rect.width;
-  const y = (e.clientY - rect.top) / rect.height;
-  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+  // 屏幕坐标 → 图片实际显示区的归一化坐标（后端是按原图坐标识别的，
+  // 直接把屏幕比例发过去，遇到上下黑边就会点到错位置）
+  const fit = imageFitRect();
+  const x = (e.clientX - rect.left - fit.left) / fit.w;
+  const y = (e.clientY - rect.top - fit.top) / fit.h;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;   // 点在黑边上，不当作点画面
 
   const mark = document.createElement("div");
   mark.className = "tap-mark";
-  mark.style.left = (x * rect.width) + "px";
-  mark.style.top = (y * rect.height) + "px";
+  mark.style.left = (e.clientX - rect.left) + "px";
+  mark.style.top = (e.clientY - rect.top) + "px";
   $("screen").appendChild(mark);
   setTimeout(() => mark.remove(), 520);
 
@@ -1493,9 +1574,45 @@ function clearHighlight() {
   showPageImage(false);
 }
 
+/* 页图/视频都是 object-fit: contain 显示的：2:1 的跨页图放进 16:9 屏幕后，上下各留约 5.5% 黑边。
+   高亮层必须与「图片实际显示的那块矩形」完全重合，否则框会整体上移并被纵向压缩
+   （越靠近上下边缘偏得越多，实测最大约 30px）。这里复刻 contain 的算法。 */
+function fitRectFor(el) {
+  const screen = $("screen");
+  const sw = screen.clientWidth || 1, sh = screen.clientHeight || 1;
+  const W = (el && (el.naturalWidth || el.videoWidth)) || 0;
+  const H = (el && (el.naturalHeight || el.videoHeight)) || 0;
+  if (!W || !H) return { left: 0, top: 0, w: sw, h: sh };
+  const s = Math.min(sw / W, sh / H);
+  const w = W * s, h = H * s;
+  return { left: (sw - w) / 2, top: (sh - h) / 2, w, h };
+}
+
+// 按「当前真正在显示的媒体」算：高亮时是页图，平时是视频（16:9 铺满）。
+// 不能一律用 pageimg —— 它可能还留着上一页的尺寸，点击视频时会把坐标算歪。
+function imageFitRect() {
+  const screen = $("screen");
+  return fitRectFor(screen.classList.contains("show-page")
+    ? $("pageimg") : screen.querySelector("video"));
+}
+
+function fitPageLayer() {
+  const r = imageFitRect(), layer = $("hl-layer");
+  layer.style.left = r.left + "px";
+  layer.style.top = r.top + "px";
+  layer.style.width = r.w + "px";
+  layer.style.height = r.h + "px";
+}
+
+// 窗口尺寸变了，图片显示区（黑边宽度）也会变，高亮层要跟着重新贴合
+window.addEventListener("resize", () => {
+  if ($("screen").classList.contains("show-page")) fitPageLayer();
+});
+
 function paintBoxes(blocks) {
   const img = $("pageimg");
   const W = img.naturalWidth || 1, H = img.naturalHeight || 1;
+  fitPageLayer();
   const layer = $("hl-layer");
   layer.innerHTML = "";
   blocks.forEach((b) => {

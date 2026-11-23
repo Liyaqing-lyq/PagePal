@@ -232,8 +232,15 @@ class SiliconFlowImageGenerator:
         role_hint = params.get("role_hint", "")
         palette_hint = params.get("palette_hint", "")
         strength = float(params.get("strength") or 0.65)
+        raw_prompt = params.get("raw_prompt", "")
 
-        prompt = (f"儿童绘本插画，{style_prompt}，色彩明亮柔和，充满童趣。{FACE_GUARD}"
+        # raw_prompt：调用方自带完整提示词（纯文生图重绘用）。
+        # 为什么需要它：模板里 FACE_GUARD / BODY_GUARD 列举了"太阳/云朵/星星/
+        # 月亮/山/树"这些名词，图生图有底图压着不显；纯文生图时这些名词本身
+        # 会被画出来（要求画室内搭积木，结果出来晴天草地+太阳+星星+气球）。
+        # 重绘模式改由 imagegen 按"场景+人物+动作"直接写，不拼通用模板。
+        prompt = raw_prompt.strip() if raw_prompt else (
+                  f"儿童绘本插画，{style_prompt}，色彩明亮柔和，充满童趣。{FACE_GUARD}"
                   f"整幅画面铺满，不要分栏、不要边框、不要黑边或黑块。"
                   f"{BODY_GUARD}"
                   f"同一本绘本里各页画的是同一个主角，发型、服装、体型、配色前后一致。"
@@ -247,9 +254,10 @@ class SiliconFlowImageGenerator:
                   f"再次强调：{BODY_GUARD}{FACE_GUARD}")
 
         payload = {"model": self.model, "prompt": prompt,
-                   "image_size": "1024x1024", "batch_size": 1,
+                   "image_size": params.get("image_size", "1024x1024"),
+                   "batch_size": 1,
                    "num_inference_steps": 25, "guidance_scale": 7.5,
-                   "negative_prompt": FACE_NEGATIVE}
+                   "negative_prompt": params.get("negative_prompt") or FACE_NEGATIVE}
         if prev_image_b64:
             # 图生图：以原页整图（或上一页关键帧）为底，约束画风、角色与配色一致性。
             # 底图越接近"整页"，比例和配色就越不会被改坏；strength 由调用方按底图类型给。

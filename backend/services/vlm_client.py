@@ -162,11 +162,29 @@ class ImageObjectAnalyzer:
             ]
         })
         
-        # 非流式输出
-        if debug:
-            print(f"[DEBUG] 准备发送 POST 请求到: {self.url}", flush=True)
-            print(f"[DEBUG] Payload 长度: {len(payload)} 字节", flush=True)
-        response = requests.post(self.url, headers=self.headers, data=payload, timeout=300)
+        # 非流式输出：上游网关偶发 TLS 瞬断（SSLEOFError / ConnectionError）会把连接
+        # 在响应到达前掐断。以前是单次裸 post，一次抖动就抛穿到流水线，让整本十几页
+        # 在第 N 页全部报废。这里只对「连接类 / 5xx」异常做短退避重试；
+        # 4xx（余额、鉴权、模型下线）不重试，交给下面的 api_errors 正常上报。
+        import time as _time
+        from requests.exceptions import (SSLError, ConnectionError, Timeout,
+                                        ChunkedEncodingError)
+        retryable = (SSLError, ConnectionError, Timeout, ChunkedEncodingError)
+        response = None
+        for attempt in range(3):
+            try:
+                response = requests.post(self.url, headers=self.headers,
+                                         data=payload, timeout=(15, 300))
+                if response.status_code >= 500:
+                    raise RuntimeError(f"上游 HTTP {response.status_code}")
+                break
+            except retryable + (RuntimeError,) as e:
+                if attempt == 2:
+                    raise
+                wait = 2 + attempt * 3
+                print(f"[vlm] 网络瞬断（{type(e).__name__}: {str(e)[:110]}），"
+                      f"{wait}s 后重试 {attempt + 2}/3", flush=True)
+                _time.sleep(wait)
         if debug:
             print(f"[DEBUG] 收到响应, 状态码: {response.status_code}", flush=True)
         response_json = response.json()

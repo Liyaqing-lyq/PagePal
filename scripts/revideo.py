@@ -39,10 +39,16 @@ def _video_line(path: Path) -> str:
 
 
 def is_real(path: Path) -> bool:
+    """真 i2v = 模型自己定的分辨率（Wan 960x960/16fps、MiniMax 1440x736 等）；
+    本地兜底（Ken Burns / 静态帧）固定输出 1280x720 / 25fps，靠分辨率区分最稳。"""
     if not path.exists():
         return False
     line = _video_line(path)
-    return "960x960" in line or ("bt709" in line and "16 fps" in line)
+    if not line:
+        return False
+    if "1280x720" in line or "960x960" in line:
+        return False
+    return True
 
 
 def wav_seconds(path: Path) -> float:
@@ -71,11 +77,16 @@ def revideo(bid: str, force: bool = False, keep_new: bool = False) -> str:
 
     meta = load_pages(bid)
     items, skipped = [], 0
-    for kf in sorted(kf_dir.glob("p*_a0.png")):
+    # 关键帧有两种命名：重绘版 p001_a0.png、原画直通版 p001_orig.png
+    seen = set()
+    for kf in sorted(list(kf_dir.glob("p*_a0.png")) + list(kf_dir.glob("p*_orig.png"))):
         try:
             pno = int(kf.stem[1:4])
         except ValueError:
             continue
+        if pno in seen:
+            continue
+        seen.add(pno)
         clip = clip_dir / f"p{pno:03d}.mp4"
         if not force and is_real(clip):
             skipped += 1

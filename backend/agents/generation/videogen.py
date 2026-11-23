@@ -46,12 +46,16 @@ def _prompt(shot: Dict) -> str:
     event = (shot.get("event") or "").strip()
     redraw = os.environ.get("KEYFRAME_MODE", "").strip().lower() == "redraw"
     if redraw:
+        # 注意：**不能把 event 原文塞进 prompt**。实测 i2v 会把那句中文当成字幕
+        # 直接"写"进画面（第 7 页末段冒出白底黑字"也想和花花一起玩"），
+        # 而 "No text / No captions" 这类否定句对它无效，反而诱发文字。
+        # 这里只给纯视觉的动作描述，不含任何成句文本。
         return ("Animate this children's picture-book illustration into a lively but "
                 "gentle animated scene. Keep the same watercolor art style, characters, "
-                "colors and composition. The characters move naturally according to the "
-                f"story beat — walking, jumping, reaching out, looking around, smiling. "
-                f"Slow soft camera push-in. Story beat: {event}. "
-                "No text, no letters, no watermark, no captions.")
+                "colors and composition. The children move naturally — sitting down, "
+                "standing up, reaching out, turning their heads to look at each other, "
+                "smiling and laughing. Soft slow camera push-in. Subtle ambient motion "
+                "in the background grass and light.")
     return ("Keep this exact children's book illustration unchanged and fully in frame, "
             "with all four corners visible. Only very subtle natural motion: characters "
             "blink, breathe and smile slightly; soft light shimmer. Keep every printed "

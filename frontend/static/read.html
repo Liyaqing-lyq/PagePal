@@ -1636,8 +1636,13 @@ function clearHighlight() {
 function fitRectFor(el) {
   const screen = $("screen");
   const sw = screen.clientWidth || 1, sh = screen.clientHeight || 1;
-  const W = (el && (el.naturalWidth || el.videoWidth)) || 0;
-  const H = (el && (el.naturalHeight || el.videoHeight)) || 0;
+  // 成片 / 逐页片段统一打包在 16:9 画布里，竖版原页只占中间一块、左右是虚化
+  // 背景。重叠层必须按「原书页图比例」复刻 contain，否则框会飘到背景上。
+  // 这里只计算对齐区域，绝不改动画面像素比例（比例只由原书页图决定）。
+  const pg = book && book.pages && book.pages[pageIdx];
+  let W = (pg && pg.page_w) || 0, H = (pg && pg.page_h) || 0;
+  if (!W) W = (el && (el.naturalWidth || el.videoWidth)) || 0;
+  if (!H) H = (el && (el.naturalHeight || el.videoHeight)) || 0;
   if (!W || !H) return { left: 0, top: 0, w: sw, h: sh };
   const s = Math.min(sw / W, sh / H);
   const w = W * s, h = H * s;

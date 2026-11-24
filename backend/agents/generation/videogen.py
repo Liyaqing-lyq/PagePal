@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from backend import config
-from backend.services.media import ffmpeg_exe, ffmpeg_available
+from backend.services.media import (ffmpeg_exe, ffmpeg_available,
+                                    image_size, restore_clip_aspect)
 from backend.services.video_client import create_video_generator
 
 _video_gen = None
@@ -211,7 +212,7 @@ def generate_batch(items: List[Tuple], out_dir: Path,
                     break
                 time.sleep(3 + attempt * 4)
             if rid:
-                tasks.append((page, rid))
+                tasks.append((page, rid, keyframe))
             elif not getattr(gen, "fatal_error", None):
                 log(f"[videogen] 第{page.page_no}页提交三次均失败，稍后走兜底")
             time.sleep(0.8)
@@ -225,7 +226,7 @@ def generate_batch(items: List[Tuple], out_dir: Path,
             f"{getattr(gen, 'max_wait_s', 0) // 60} 分钟）")
 
         def _worker(item):
-            page, rid = item
+            page, rid, keyframe = item
             key = clip_key(page)
             try:
                 url = gen.poll(rid)
@@ -233,6 +234,12 @@ def generate_batch(items: List[Tuple], out_dir: Path,
                     target = _clip_target(out_dir, key)
                     tmp = target.with_suffix('.dl.mp4')
                     if gen._download(url, str(tmp)):
+                        # 上游 i2v 常把竖版原页非等比拉成 16:9 横版（人物被拉宽）。
+                        # 下载后立刻按原页比例压回：画面比例永远由原书页图决定，
+                        # 检索 / 热点 / 高亮层只是透明叠加，不参与也无权改动。
+                        ref = image_size(keyframe)
+                        if ref:
+                            restore_clip_aspect(tmp, ref)
                         tmp.replace(target)
                         log(f'[videogen] {key} 出队完成（真实图生视频）')
                         return key, target

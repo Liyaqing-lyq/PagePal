@@ -85,6 +85,9 @@ def _http_checks():
         m["word"] == "POPCORN" for m in pages.get(11, {}).get("text_marks", []))))
     out.append(("p13 注入机器人热点", any(
         h["id"] == "robot" for h in pages.get(13, {}).get("hotspots", []))))
+    out.append(("p01 注入原页尺寸供重叠层对齐",
+                pages.get(1, {}).get("page_w") == 863
+                and pages.get(1, {}).get("page_h") == 1276))
 
     body = json.dumps({"book_id": "cinema", "question": "Which film?",
                        "session_id": "demo_verify"}).encode()
@@ -164,6 +167,7 @@ def main():
     # 静态接线：前端函数定义、mount 回调、后端注入
     read_src = READ.read_text(encoding="utf-8")
     js_src = JS.read_text(encoding="utf-8")
+    app_src = (ROOT / "backend" / "app.py").read_text(encoding="utf-8")
     wiring = [
         ("read.html 定义 findText/highlightText", "function findText(" in read_src
          and "function highlightText(" in read_src),
@@ -176,8 +180,9 @@ def main():
         ("voice_control.js 处理新意图", all(
             k in js_src for k in ('case "find_text":', 'case "highlight":',
                                   'case "stop":'))),
-        ("book_artifacts 注入 scene_index", "scene_index" in
-         (ROOT / "backend" / "app.py").read_text(encoding="utf-8")),
+        ("book_artifacts 注入 scene_index", "scene_index" in app_src),
+        ("book_artifacts 注入原页尺寸 page_w/page_h", 'rec["page_w"]' in app_src),
+        ("read.html 按原页比例对齐热点/高亮层", "pg.page_w" in read_src),
         ("qa.answer 接入离线答案", "demo_answer" in
          (ROOT / "backend" / "agents" / "interaction" / "qa.py").read_text(encoding="utf-8")),
     ]

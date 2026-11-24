@@ -474,6 +474,17 @@ def book_artifacts(book_id: str):
         if not page_src.exists():
             page_src = out / "pages" / f"page{no:03d}.png"
         rec["page_image"] = url("image", page_src) if page_src.exists() else None
+        # 成片 / 逐页片段都打包进 16:9 画布（竖版原页居中、左右虚化背景）。
+        # 前端的高亮框、点击热点、点画面识别要按「原书页图比例」复刻 contain
+        # 区域才对得准；只用于对齐，不参与也不改动画面像素比例。
+        rec["page_w"], rec["page_h"] = 0, 0
+        if page_src.exists():
+            try:
+                from PIL import Image
+                with Image.open(page_src) as _pim:
+                    rec["page_w"], rec["page_h"] = _pim.size
+            except Exception:
+                pass
         for sub in ("merged", "clips"):
             cand = out / sub / f"p{no:03d}.mp4"
             if cand.exists():

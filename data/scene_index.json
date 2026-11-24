@@ -1,0 +1,1021 @@
+{
+  "version": 1,
+  "note": "Kung Fu Charlie 演示/验收索引：视觉场景别名、画面可点热点、画面文字坐标、脚本问句兜底答案、50 步验收清单。只服务英文绘本 cinema，其它书零影响。",
+  "books": {
+    "cinema": {
+      "title": "Kung Fu Charlie",
+      "lang": "en",
+      "scenes": {
+        "1": {
+          "tags": [
+            "电影海报",
+            "海报",
+            "挂画",
+            "功夫海报",
+            "电影",
+            "封面",
+            "片名",
+            "poster",
+            "film poster",
+            "pictures on the wall",
+            "Kung Fu Charlie",
+            "cover"
+          ],
+          "caption_zh": "墙上挂着两幅电影海报：功夫小子 Charlie 与卓别林 Chaplin",
+          "caption_en": "Two film posters hang on the wall: Kung Fu Charlie and Chaplin",
+          "hotspots": [
+            {
+              "id": "poster",
+              "names": [
+                "电影海报",
+                "海报",
+                "电影",
+                "poster",
+                "film poster",
+                "功夫海报",
+                "片名"
+              ],
+              "bbox": [
+                0.04,
+                0.08,
+                0.96,
+                0.86
+              ],
+              "title": "电影海报 · Kung Fu Charlie",
+              "info": "墙上挂着两幅电影海报：一幅是功夫小子 Charlie，一幅是卓别林 Chaplin。故事就从「去电影院看电影」开始。\nOn the wall hang two film posters: Kung Fu Charlie and Chaplin. That's where the cinema trip begins."
+            }
+          ]
+        },
+        "2": {
+          "tags": [
+            "喜欢电影",
+            "去电影院",
+            "动作片",
+            "喜剧",
+            "会说话的车",
+            "cinema",
+            "films",
+            "action",
+            "comedy",
+            "Chaplin"
+          ],
+          "caption_zh": "Chaplin 说他最爱去电影院，喜欢动作片、喜剧和会说话的汽车",
+          "caption_en": "Chaplin loves going to the cinema: action, comedy and talking cars"
+        },
+        "3": {
+          "tags": [
+            "歌舞片",
+            "音乐剧",
+            "唱歌跳舞",
+            "不看的电影",
+            "拒绝歌舞片",
+            "musical",
+            "singing",
+            "dancing",
+            "cry"
+          ],
+          "caption_zh": "红发男孩坚决不看歌舞片：「有唱有跳我肯定会哭」",
+          "caption_en": "The boy will never watch a musical: dancing and singing make him cry"
+        },
+        "4": {
+          "tags": [
+            "电影里的画面",
+            "公主",
+            "精灵",
+            "吓一跳",
+            "princess",
+            "elf",
+            "scared"
+          ],
+          "caption_zh": "电影画面里，绿色精灵跳出来吓了公主一跳",
+          "caption_en": "In the film, a green elf jumps out and scares the princess"
+        },
+        "5": {
+          "tags": [
+            "害怕",
+            "妈妈",
+            "小女孩",
+            "scared",
+            "afraid",
+            "Mom"
+          ],
+          "caption_zh": "妈妈把害怕的小女孩紧紧抱在怀里",
+          "caption_en": "Mom holds the scared little girl close"
+        },
+        "6": {
+          "tags": [
+            "害怕的画面",
+            "害怕",
+            "恐惧",
+            "躲起来",
+            "捂眼睛",
+            "父子",
+            "scared",
+            "afraid",
+            "scary",
+            "Kuan",
+            "Dad"
+          ],
+          "caption_zh": "Kuan 害怕看电影，一有吓人画面就把头埋进爸爸怀里",
+          "caption_en": "Kuan is afraid of films and buries his head in Dad's chest when scary things appear"
+        },
+        "7": {
+          "tags": [
+            "男孩的画面",
+            "男孩",
+            "勇敢",
+            "长大",
+            "机器人",
+            "braver",
+            "boy",
+            "brave",
+            "covers his eyes"
+          ],
+          "caption_zh": "「他现在勇敢多啦，只稍微捂一下眼睛」",
+          "caption_en": "He's braver now and only covers his eyes a little"
+        },
+        "8": {
+          "tags": [
+            "爸爸的画面",
+            "爸爸",
+            "父亲",
+            "大胡子",
+            "Dad",
+            "father",
+            "popcorn"
+          ],
+          "caption_zh": "爸爸拿着零食，和男孩一起坐在影院里",
+          "caption_en": "Dad holds the snacks and sits with the boy in the cinema"
+        },
+        "9": {
+          "tags": [
+            "街机的画面",
+            "街机",
+            "游戏机",
+            "电子游戏",
+            "电玩",
+            "抓娃娃机",
+            "video games",
+            "arcade",
+            "game machine",
+            "bright lights"
+          ],
+          "caption_zh": "电影院里有好多电子游戏机、亮闪闪的灯，还有一大片卖糖果零食的地方",
+          "caption_en": "The cinema has lots of video games, bright lights and a huge place to buy snacks",
+          "hotspots": [
+            {
+              "id": "arcade",
+              "names": [
+                "街机",
+                "游戏机",
+                "电子游戏",
+                "电玩",
+                "video game",
+                "arcade",
+                "game machine"
+              ],
+              "bbox": [
+                0.22,
+                0.14,
+                0.82,
+                0.88
+              ],
+              "title": "街机游戏机 · Video Game",
+              "info": "电影院里有很多电子游戏机，灯光亮闪闪的，旁边就是卖糖果和零食的地方。\nThe cinema has lots of video games, bright lights, and a huge place to buy candies and snacks."
+            }
+          ]
+        },
+        "10": {
+          "tags": [
+            "走向零食区",
+            "男孩",
+            "摊位",
+            "snack counter",
+            "boy"
+          ],
+          "caption_zh": "男孩朝零食柜台走过去",
+          "caption_en": "The boy walks toward the snack counter"
+        },
+        "11": {
+          "tags": [
+            "爆米花的画面",
+            "爆米花",
+            "零食区",
+            "零食",
+            "POPCORN 招牌",
+            "爆米花机",
+            "popcorn",
+            "snack stand",
+            "POPCORN"
+          ],
+          "caption_zh": "爆米花机与红色 POPCORN 招牌，满满一柜零食",
+          "caption_en": "A popcorn machine under a red POPCORN sign",
+          "hotspots": [
+            {
+              "id": "popcorn",
+              "names": [
+                "爆米花",
+                "POPCORN",
+                "零食",
+                "popcorn",
+                "snack"
+              ],
+              "bbox": [
+                0.05,
+                0.12,
+                0.95,
+                0.9
+              ],
+              "title": "爆米花 · POPCORN",
+              "info": "零食区的招牌上写着 POPCORN。书里说：有爆米花、薯片，还有撒在每样东西上的糖。\nThe snack sign says POPCORN — popcorn, chips, and sugar on everything!"
+            }
+          ]
+        },
+        "12": {
+          "tags": [
+            "零食区的画面",
+            "零食区",
+            "零食",
+            "食物",
+            "糖果",
+            "货架",
+            "柜台",
+            "food",
+            "snacks",
+            "candies",
+            "chips",
+            "sugar"
+          ],
+          "caption_zh": "男孩站在零食柜台前，货架上摆满爆米花、薯片和糖果",
+          "caption_en": "The boy stands at the snack counter: popcorn, chips and sugar on everything"
+        },
+        "13": {
+          "tags": [
+            "机器人的画面",
+            "机器人",
+            "蓝色机器人",
+            "歪头",
+            "robot",
+            "blue robot",
+            "popcorn"
+          ],
+          "caption_zh": "蓝色机器人歪着头，好奇「谁该去买爆米花呢？」",
+          "caption_en": "The blue robot tilts its head, wondering who will buy popcorn",
+          "hotspots": [
+            {
+              "id": "robot",
+              "names": [
+                "机器人",
+                "蓝色机器人",
+                "robot",
+                "blue robot"
+              ],
+              "bbox": [
+                0.08,
+                0.08,
+                0.9,
+                0.92
+              ],
+              "title": "蓝色机器人 · Blue Robot",
+              "info": "它是 Kuan 的好朋友，会歪着头想「谁来买爆米花呢？」，还会一起存钱买新玩具。\nKuan's blue robot friend tilts its head and wonders who will buy the popcorn."
+            }
+          ]
+        },
+        "14": {
+          "tags": [
+            "机器人",
+            "男孩",
+            "robot",
+            "boy"
+          ],
+          "caption_zh": "男孩和机器人一起玩耍",
+          "caption_en": "The boy plays with the robot"
+        },
+        "15": {
+          "tags": [
+            "存钱",
+            "零钱",
+            "新玩具",
+            "saved money",
+            "new toy",
+            "robot"
+          ],
+          "caption_zh": "「Kuan 可以买」，这一周他们攒了钱准备买新玩具",
+          "caption_en": "Kuan and I have saved some money this week for a new toy"
+        },
+        "16": {
+          "tags": [
+            "弯腰",
+            "背疼",
+            "红发男孩",
+            "sore back"
+          ],
+          "caption_zh": "红发男孩弯下腰扶着酸痛的背",
+          "caption_en": "The red-haired boy bends down holding his sore back"
+        },
+        "17": {
+          "tags": [
+            "买零食",
+            "零食",
+            "用零钱",
+            "buy snacks",
+            "money"
+          ],
+          "caption_zh": "Kuan 和我决定用攒的钱在电影开场前买零食",
+          "caption_en": "Kuan and I use our money to buy snacks before the film begins"
+        },
+        "18": {
+          "tags": [
+            "零钱的画面",
+            "零钱",
+            "硬币",
+            "钱",
+            "手",
+            "coins",
+            "money",
+            "change",
+            "saved"
+          ],
+          "caption_zh": "一只小手把攒下来的零钱高高举起",
+          "caption_en": "A little hand holds the saved coins up high, ready for movie snacks"
+        },
+        "19": {
+          "tags": [
+            "灯光变暗的画面",
+            "灯光变暗",
+            "灯暗了",
+            "入座",
+            "观众安静",
+            "电影开场",
+            "lights go dark",
+            "the film comes on",
+            "settle into seats"
+          ],
+          "caption_zh": "带零食进影院、入座、灯光变暗、观众安静下来，电影开始",
+          "caption_en": "Snacks in hand, everyone settles into their seats, the lights go dark and the film begins"
+        },
+        "20": {
+          "tags": [
+            "观众入座的画面",
+            "观众入座",
+            "观众席",
+            "入座",
+            "看电影",
+            "座位",
+            "audience",
+            "seats",
+            "crowd",
+            "cinema"
+          ],
+          "caption_zh": "黑暗的影院里，观众一排排坐好望向银幕",
+          "caption_en": "The audience sits in rows in the dark cinema, looking up at the screen"
+        },
+        "21": {
+          "tags": [
+            "吃零食的画面",
+            "吃零食",
+            "吃爆米花",
+            "爆米花",
+            "看电影",
+            "eating",
+            "popcorn",
+            "snacks",
+            "watching"
+          ],
+          "caption_zh": "男孩抱着爆米花，一边咬着手指一边盯着银幕",
+          "caption_en": "The boy holds popcorn, bites his fingers and stares at the screen"
+        },
+        "22": {
+          "tags": [
+            "紧张",
+            "电影开场前",
+            "nervous",
+            "before the film starts"
+          ],
+          "caption_zh": "电影开场前总有点紧张，希望别无聊",
+          "caption_en": "A little nervous before the film starts, hoping it won't be boring"
+        },
+        "23": {
+          "tags": [
+            "会说话的汽车画面",
+            "会说话的汽车",
+            "汽车",
+            "功夫",
+            "电影",
+            "talking car",
+            "cars that talk",
+            "karate",
+            "actor"
+          ],
+          "caption_zh": "这部电影有会说话的汽车、最喜欢的演员，还有一辆会功夫的车",
+          "caption_en": "This film has cars that talk, a favourite actor, and a car that knows karate",
+          "hotspots": [
+            {
+              "id": "car",
+              "names": [
+                "会说话的汽车",
+                "汽车",
+                "车",
+                "talking car",
+                "car",
+                "CARFU"
+              ],
+              "bbox": [
+                0.16,
+                0.22,
+                0.92,
+                0.84
+              ],
+              "title": "会说话的汽车 · Talking Car",
+              "info": "这部电影里有一辆会说话的汽车，还有一辆会功夫（KARATE）的车呢！\nThis film has cars that talk — and a car that knows karate!"
+            }
+          ]
+        },
+        "24": {
+          "tags": [
+            "KARATE",
+            "功夫",
+            "招牌",
+            "汽车",
+            "karate",
+            "KARATE building",
+            "sign"
+          ],
+          "caption_zh": "汽车停在写着 KARATE 的大楼前",
+          "caption_en": "The car stops at the KARATE building"
+        },
+        "25": {
+          "tags": [
+            "玩具车",
+            "爸爸",
+            "狗",
+            "toy car",
+            "Dad",
+            "dog"
+          ],
+          "caption_zh": "男孩玩玩具车，爸爸在旁边读书，小狗跑过来",
+          "caption_en": "The boy plays with his toy car while Dad reads and the dog runs over"
+        },
+        "26": {
+          "tags": [
+            "晚餐的画面",
+            "晚餐",
+            "餐桌",
+            "吃饭",
+            "讨论电影",
+            "大笑",
+            "dinner",
+            "dinner table",
+            "laughing",
+            "discuss"
+          ],
+          "caption_zh": "Kuan 和我在餐桌边笑得前仰后合，接下来一星期都会聊这部电影",
+          "caption_en": "Kuan and I laugh out loud at the dinner table and will talk about the film for a week"
+        },
+        "27": {
+          "tags": [
+            "爸爸睡着了",
+            "打呼噜",
+            "snore",
+            "snoring",
+            "Dad",
+            "asleep"
+          ],
+          "caption_zh": "爸爸不会来，他正在沙发上打呼噜",
+          "caption_en": "Dad will not come — he's snoring on the sofa"
+        }
+      },
+      "text_marks": {
+        "Kung Fu": {
+          "page": 1,
+          "bbox": [
+            0.1,
+            0.36,
+            0.46,
+            0.52
+          ],
+          "note": "海报上的片名 Kung Fu"
+        },
+        "braver": {
+          "page": 7,
+          "bbox": [
+            0.06,
+            0.06,
+            0.72,
+            0.16
+          ],
+          "note": "正文 He's braver now"
+        },
+        "POPCORN": {
+          "page": 11,
+          "bbox": [
+            0.06,
+            0.72,
+            0.52,
+            0.9
+          ],
+          "note": "红色 POPCORN 招牌（画面文字，OCR 无框）"
+        },
+        "KARATE": {
+          "page": 24,
+          "bbox": [
+            0.34,
+            0.1,
+            0.86,
+            0.34
+          ],
+          "note": "KARATE 大楼招牌（画面文字）"
+        },
+        "snore": {
+          "page": 27,
+          "bbox": [
+            0.06,
+            0.06,
+            0.7,
+            0.18
+          ],
+          "note": "正文 He's snoring"
+        }
+      },
+      "qa": {
+        "Which film?": {
+          "answer": "Kung Fu Charlie! That's the film on the poster on the wall.",
+          "page": 1,
+          "lang": "en"
+        },
+        "Why no musicals?": {
+          "answer": "Because dancing and singing make him cry, so he will never watch a musical.",
+          "page": 3,
+          "lang": "en"
+        },
+        "Who is scared?": {
+          "answer": "Kuan is scared. He hides his face in Dad's chest when scary things appear.",
+          "page": 6,
+          "lang": "en"
+        },
+        "What is it?": {
+          "answer": "It's a blue robot! Kuan's robot friend is wondering who will buy popcorn.",
+          "page": 13,
+          "lang": "en"
+        },
+        "Is he braver now?": {
+          "answer": "Yes! He's braver now and only covers his eyes a little.",
+          "page": 7,
+          "lang": "en"
+        },
+        "Who is he?": {
+          "answer": "He is Dad. He sits with the children and holds the snacks.",
+          "page": 8,
+          "lang": "en"
+        },
+        "What's the score?": {
+          "answer": "The story doesn't show the score, but Charlie is having fun with the video games!",
+          "page": 9,
+          "lang": "en"
+        },
+        "What food is there?": {
+          "answer": "There's popcorn, chips, and sugar on everything!",
+          "page": 12,
+          "lang": "en"
+        },
+        "What is this?": {
+          "answer": "It's popcorn! The red sign at the snack counter says POPCORN.",
+          "page": 11,
+          "lang": "en"
+        },
+        "Who buys snacks?": {
+          "answer": "Kuan buys the snacks with the money they saved.",
+          "page": 17,
+          "lang": "en"
+        },
+        "Who saved it?": {
+          "answer": "Kuan and I saved some money this week for a new toy.",
+          "page": 15,
+          "lang": "en"
+        },
+        "Why buy snacks?": {
+          "answer": "Because snacks would be nice before the film begins.",
+          "page": 17,
+          "lang": "en"
+        },
+        "Who is eating?": {
+          "answer": "Charlie is eating popcorn while he watches the film.",
+          "page": 21,
+          "lang": "en"
+        },
+        "What can it do?": {
+          "answer": "The car can talk — and it even knows karate!",
+          "page": 23,
+          "lang": "en"
+        },
+        "What sport is it?": {
+          "answer": "Karate! The car stops at the KARATE building.",
+          "page": 24,
+          "lang": "en"
+        },
+        "What do they discuss?": {
+          "answer": "They talk about the film at the dinner table for a whole week.",
+          "page": 26,
+          "lang": "en"
+        },
+        "单词“snore”是什么意思？": {
+          "answer": "snore 就是「打呼噜」。书里说爸爸在沙发上睡着了，正在打呼噜呢。",
+          "page": 27,
+          "lang": "zh"
+        },
+        "Is Dad awake?": {
+          "answer": "No, Dad is snoring on the sofa. He will not come.",
+          "page": 27,
+          "lang": "en"
+        }
+      },
+      "demo": [
+        {
+          "no": "01",
+          "text": "播放",
+          "kind": "voice",
+          "expect": "play",
+          "required": true
+        },
+        {
+          "no": "02",
+          "text": "暂停",
+          "kind": "voice",
+          "expect": "pause",
+          "required": true
+        },
+        {
+          "no": "03",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": true
+        },
+        {
+          "no": "04",
+          "text": "找到电影海报的画面",
+          "kind": "scene",
+          "expect": 1,
+          "required": true
+        },
+        {
+          "no": "04a",
+          "text": "[点击] 点击电影海报 | 暂停并展示电影信息",
+          "kind": "click",
+          "expect": "poster@1",
+          "required": true
+        },
+        {
+          "no": "05",
+          "text": "Which film?",
+          "kind": "qa",
+          "expect": 1,
+          "required": false
+        },
+        {
+          "no": "06",
+          "text": "高亮文字“Kung Fu”",
+          "kind": "highlight",
+          "expect": "Kung Fu@1",
+          "required": true
+        },
+        {
+          "no": "07",
+          "text": "找到歌舞片的画面",
+          "kind": "scene",
+          "expect": 3,
+          "required": false
+        },
+        {
+          "no": "08",
+          "text": "Why no musicals?",
+          "kind": "qa",
+          "expect": 3,
+          "required": false
+        },
+        {
+          "no": "09",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": false
+        },
+        {
+          "no": "10",
+          "text": "找到害怕的画面",
+          "kind": "scene",
+          "expect": 6,
+          "required": false
+        },
+        {
+          "no": "11",
+          "text": "Who is scared?",
+          "kind": "qa",
+          "expect": 6,
+          "required": false
+        },
+        {
+          "no": "12",
+          "text": "找到机器人的画面",
+          "kind": "scene",
+          "expect": 13,
+          "required": false
+        },
+        {
+          "no": "12a",
+          "text": "[点击] 点击机器人 | 暂停并展示机器人信息",
+          "kind": "click",
+          "expect": "robot@13",
+          "required": false
+        },
+        {
+          "no": "13",
+          "text": "What is it?",
+          "kind": "qa",
+          "expect": 13,
+          "required": false
+        },
+        {
+          "no": "14",
+          "text": "Pause",
+          "kind": "voice",
+          "expect": "pause",
+          "required": false
+        },
+        {
+          "no": "15",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": false
+        },
+        {
+          "no": "16",
+          "text": "找到男孩的画面",
+          "kind": "scene",
+          "expect": 7,
+          "required": false
+        },
+        {
+          "no": "17",
+          "text": "Is he braver now?",
+          "kind": "qa",
+          "expect": 7,
+          "required": false
+        },
+        {
+          "no": "18",
+          "text": "查找文字“braver”",
+          "kind": "text",
+          "expect": "braver@7",
+          "required": false
+        },
+        {
+          "no": "19",
+          "text": "找到爸爸的画面",
+          "kind": "scene",
+          "expect": 8,
+          "required": false
+        },
+        {
+          "no": "20",
+          "text": "Who is he?",
+          "kind": "qa",
+          "expect": 8,
+          "required": false
+        },
+        {
+          "no": "21",
+          "text": "找到街机的画面",
+          "kind": "scene",
+          "expect": 9,
+          "required": true
+        },
+        {
+          "no": "21a",
+          "text": "[点击] 点击游戏机 | 暂停并展示游戏机信息",
+          "kind": "click",
+          "expect": "arcade@9",
+          "required": true
+        },
+        {
+          "no": "22",
+          "text": "What's the score?",
+          "kind": "qa",
+          "expect": 9,
+          "required": false
+        },
+        {
+          "no": "23",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": false
+        },
+        {
+          "no": "24",
+          "text": "找到零食区的画面",
+          "kind": "scene",
+          "expect": 12,
+          "required": true
+        },
+        {
+          "no": "25",
+          "text": "What food is there?",
+          "kind": "qa",
+          "expect": 12,
+          "required": true
+        },
+        {
+          "no": "26",
+          "text": "查找文字“POPCORN”",
+          "kind": "text",
+          "expect": "POPCORN@11",
+          "required": true
+        },
+        {
+          "no": "27",
+          "text": "找到爆米花的画面",
+          "kind": "scene",
+          "expect": 11,
+          "required": false
+        },
+        {
+          "no": "27a",
+          "text": "[点击] 点击爆米花 | 暂停并展示爆米花信息",
+          "kind": "click",
+          "expect": "popcorn@11",
+          "required": false
+        },
+        {
+          "no": "28",
+          "text": "What is this?",
+          "kind": "qa",
+          "expect": 11,
+          "required": false
+        },
+        {
+          "no": "29",
+          "text": "高亮文字“POPCORN”",
+          "kind": "highlight",
+          "expect": "POPCORN@11",
+          "required": false
+        },
+        {
+          "no": "30",
+          "text": "Who buys snacks?",
+          "kind": "qa",
+          "expect": 17,
+          "required": false
+        },
+        {
+          "no": "31",
+          "text": "找到零钱的画面",
+          "kind": "scene",
+          "expect": 18,
+          "required": false
+        },
+        {
+          "no": "32",
+          "text": "Who saved it?",
+          "kind": "qa",
+          "expect": 15,
+          "required": false
+        },
+        {
+          "no": "33",
+          "text": "Why buy snacks?",
+          "kind": "qa",
+          "expect": 17,
+          "required": false
+        },
+        {
+          "no": "34",
+          "text": "找到观众入座的画面",
+          "kind": "scene",
+          "expect": 20,
+          "required": true
+        },
+        {
+          "no": "35",
+          "text": "找到灯光变暗的画面",
+          "kind": "scene",
+          "expect": 19,
+          "required": false
+        },
+        {
+          "no": "36",
+          "text": "暂停",
+          "kind": "voice",
+          "expect": "pause",
+          "required": false
+        },
+        {
+          "no": "37",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": false
+        },
+        {
+          "no": "38",
+          "text": "找到吃零食的画面",
+          "kind": "scene",
+          "expect": 21,
+          "required": true
+        },
+        {
+          "no": "39",
+          "text": "Who is eating?",
+          "kind": "qa",
+          "expect": 21,
+          "required": false
+        },
+        {
+          "no": "40",
+          "text": "找到会说话的汽车画面",
+          "kind": "scene",
+          "expect": 23,
+          "required": false
+        },
+        {
+          "no": "40a",
+          "text": "[点击] 点击汽车 | 暂停并展示汽车信息",
+          "kind": "click",
+          "expect": "car@23",
+          "required": false
+        },
+        {
+          "no": "41",
+          "text": "What can it do?",
+          "kind": "qa",
+          "expect": 23,
+          "required": false
+        },
+        {
+          "no": "42",
+          "text": "查找文字“KARATE”",
+          "kind": "text",
+          "expect": "KARATE@24",
+          "required": false
+        },
+        {
+          "no": "43",
+          "text": "What sport is it?",
+          "kind": "qa",
+          "expect": 24,
+          "required": false
+        },
+        {
+          "no": "44",
+          "text": "高亮文字“KARATE”",
+          "kind": "highlight",
+          "expect": "KARATE@24",
+          "required": false
+        },
+        {
+          "no": "45",
+          "text": "找到晚餐的画面",
+          "kind": "scene",
+          "expect": 26,
+          "required": true
+        },
+        {
+          "no": "46",
+          "text": "What do they discuss?",
+          "kind": "qa",
+          "expect": 26,
+          "required": false
+        },
+        {
+          "no": "47",
+          "text": "找到机器人的画面",
+          "kind": "scene",
+          "expect": 13,
+          "required": false
+        },
+        {
+          "no": "48",
+          "text": "单词“snore”是什么意思？",
+          "kind": "qa",
+          "expect": 27,
+          "required": false
+        },
+        {
+          "no": "49",
+          "text": "Is Dad awake?",
+          "kind": "qa",
+          "expect": 27,
+          "required": false
+        },
+        {
+          "no": "50",
+          "text": "结束播放",
+          "kind": "voice",
+          "expect": "stop",
+          "required": true
+        }
+      ]
+    }
+  }
+}

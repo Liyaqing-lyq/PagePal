@@ -43,9 +43,20 @@
   var ONLY_PAGE_RE = /^第?([零〇一二两三四五六七八九十百\d]+)页$/;
   var IN_PAGE_RE = /^(.+?)(?:在哪里|在哪一页|在哪|在什么地方)$/;
   // 只有带疑问/请求信号的完整句子才当作提问，避免把闲聊也送去问答
-  var ASK_RE = /(吗|呢|吧|为什么|什么|谁|哪|怎么|怎样|如何|告诉|讲讲|说说|问一下|想知道|是不是|有没有|能不能|可以吗|讲一讲|介绍一下|\?|？|what|why|who|how|where|which|tell me|explain)/i;
+  // 英文一般疑问句（Is he braver now? / Is Dad awake?）norm 后没有问号也没有
+  // 词边界，靠前缀补齐，否则会被当成无效指令直接丢掉。
+  var ASK_RE = /(吗|呢|吧|为什么|什么|谁|哪|怎么|怎样|如何|告诉|讲讲|说说|问一下|想知道|是不是|有没有|能不能|可以吗|讲一讲|介绍一下|\?|？|what|why|who|how|where|which|tell me|explain|^(is|are|am|was|were|can|could|do|does|did|will|would|has|have))/i;
 
-  var DIGIT = { "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3,
+  /* 企业赛演示脚本专用句式：必须在 norm() 之前用原话匹配。
+     - 引号里的 "Kung Fu" 不能被 norm 挤成 "KungFu"（英文词要保留空格）
+     - "…的画面" 不能被 cleanKeyword 削掉（"机器人的画面" 只能命中第 13 页） */
+  var FIND_TEXT_RE = /^(?:查找|搜寻|搜索|找)\s*文字\s*[“"「『']?(.+?)[”"」』']?\s*$/;
+  var HL_TEXT_RE = /^高亮\s*(?:文字|词语|单词)?\s*[“"「『']?(.+?)[”"」』']?\s*$/;
+  var SCENE_RE = /^(?:找到|找一找|找找|帮我找|寻找|查找|搜一搜|搜一下|搜|show me|find)\s*(.+?)\s*$/i;
+  var STOP_RE = /^(?:结束播放|停止播放|结束|停止|不看了|关掉|退出播放|stop|end|finish)/i;
+  var EN_CTRL_RE = /^(pause|play|start|continue|resume|stop)\b/i;
+
+  var DIGIT ={ "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3,
                 "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9 };
 
   function norm(raw) {
@@ -88,8 +99,31 @@
   }
 
   function parseCommand(raw) {
+    var rawS = String(raw == null ? "" : raw).trim();
     var s = norm(raw);
     if (!s || NEG_RE.test(s)) return null;
+
+    /* 0) 演示脚本专用句式优先：结束播放 / 查找文字 / 高亮文字 / 英文控播 /
+       "找到…的画面"。拿到的是原话，引号与"的画面"都完整保留。 */
+    if (STOP_RE.test(rawS)) return { type: "stop" };
+    var pre = rawS.match(FIND_TEXT_RE);
+    if (pre && pre[1].trim()) return { type: "find_text", value: pre[1].trim() };
+    pre = rawS.match(HL_TEXT_RE);
+    if (pre && pre[1].trim()) return { type: "highlight", value: pre[1].trim() };
+    pre = rawS.match(EN_CTRL_RE);
+    if (pre) {
+      var w = pre[1].toLowerCase();
+      if (w === "pause") return { type: "pause" };
+      if (w === "continue" || w === "resume" || w === "stop") {
+        return { type: w === "stop" ? "stop" : "resume" };
+      }
+      return { type: "play" };
+    }
+    pre = rawS.match(SCENE_RE);
+    if (pre && /画面/.test(rawS)) {
+      var sceneWord = pre[1].replace(/[，。！？、,.!?~…]+$/g, "").trim();
+      if (sceneWord) return { type: "find", value: sceneWord };
+    }
 
     // 1) 找关键字（"继续找积木" 也必须走这里，不能被「继续」抢走）
     var m = s.match(FIND_RE);
@@ -135,7 +169,8 @@
   var LABEL = {
     play: "开始播放", pause: "已暂停", resume: "继续播放",
     replay: "重播本页", find: "找一找", page: "翻页",
-    next: "下一页", prev: "上一页", ask: "我来想想"
+    next: "下一页", prev: "上一页", ask: "我来想想",
+    find_text: "查找文字", highlight: "高亮文字", stop: "结束播放"
   };
 
   function mount(opts) {
@@ -220,10 +255,17 @@
         case "find": return extra && extra.ok
           ? "找到啦，在第 " + (extra.page || "?") + " 页～"
           : "书里没找到，换个词试试？";
+        case "find_text": return extra && extra.ok
+          ? "这个字在第 " + (extra.page || "?") + " 页，帮你标好啦～"
+          : "书里没找到这个字，换个词试试？";
+        case "highlight": return extra && extra.ok
+          ? "「" + (it.value || "") + "」已经标亮啦～"
+          : "这一页没有这个字，我帮你到全书找找？";
         case "page": return "翻到第 " + (it.value || "?") + " 页啦～";
         case "next": return "好，翻下一页～";
         case "prev": return "好，回到上一页～";
         case "ask": return "让我想想…";
+        case "stop": return "好，故事先讲到这儿～";
         default: return "好～";
       }
     }
@@ -259,6 +301,19 @@
             note = extra && extra.ok ? ("→ 第 " + (extra.page || "?") + " 页")
                                      : "→ 没找到";
             break;
+          case "find_text":
+            extra = opts.findText ? opts.findText(it.value) : null;
+            note = extra && extra.ok ? ("→ 第 " + (extra.page || "?") + " 页")
+                                     : "→ 没找到";
+            break;
+          case "highlight":
+            extra = opts.highlightText ? opts.highlightText(it.value) : null;
+            note = extra && extra.ok ? ("→ 第 " + (extra.page || "?") + " 页")
+                                     : "→ 没找到";
+            break;
+          case "stop":
+            if (opts.stop) opts.stop();
+            break;
           case "page":
             if (opts.gotoPage) note = opts.gotoPage(it.value, "abs") || "";
             break;
@@ -279,7 +334,9 @@
       setStatus("🎧 听到「" + String(text).slice(0, 14) + "」→ " +
                 LABEL[it.type] + (note ? " " + note : "") +
                 (source === "server" ? "（云端）" : ""), "hit");
-      say(feedback(it, extra), it.type === "find" && !(extra && extra.ok)
+      say(feedback(it, extra),
+          (it.type === "find" || it.type === "find_text" ||
+           it.type === "highlight") && !(extra && extra.ok)
           ? "think" : "happy");
       if (opts.onCommand) opts.onCommand(it, text, LABEL[it.type]);
     }

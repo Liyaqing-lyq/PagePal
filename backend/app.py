@@ -463,6 +463,11 @@ def book_artifacts(book_id: str):
                             "bbox": b.get("bbox")}
                            for b in (p.get("ocr_blocks") or []) if b.get("bbox")],
         }
+        # 演示场景索引：视觉别名（"找到机器人的画面"）、可点热点、
+        # 画面招牌文字（POPCORN / KARATE 不在 OCR 框里）。只给登记过的书加，
+        # 其它书返回空字典，展示与检索逻辑零回归。
+        from backend.services import scene_index as _scene_index
+        rec.update(_scene_index.page_payload(book_id, no))
         # 高亮/查找的框是"原页图"像素坐标，不能用 16:9 裁切后的关键帧；
         # 有去水印版优先给去水印版，画面与框才对得上。
         page_src = out / "pages_edit" / f"page{no:03d}.png"

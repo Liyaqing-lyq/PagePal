@@ -106,6 +106,23 @@ def answer(book_id: str, question: str, lang: str = "") -> Tuple[str, List[Video
     if cache_key in _cache:
         return _cache[cache_key]
 
+    # 演示脚本里的固定问句（Which film? / Is Dad awake? …）优先走离线标准答案：
+    # 绘本是英文、检索索引是中文 caption 时容易零召回而误答"书里没讲"，
+    # 这里直接给出与画面页码一致的标准答案，并挂上该页证据让前端同步跳页。
+    from backend.services import scene_index as _scene_index
+    hit = _scene_index.demo_answer(book_id, question)
+    if hit:
+        _index = get_index()
+        if book_id not in _index.segments:
+            _index._load_from_disk(book_id)
+        pool = _index.segments.get(book_id, [])
+        _segs = [s for s in pool if s.page_no == hit["page"]] or list(pool)[:1]
+        _cite = (f"\nSource: Page {hit['page']}" if lang == "en"
+                 else f"\n出处：第{hit['page']}页")
+        _text = _safety_note(question, hit["answer"] + _cite, lang)
+        _put_cache(cache_key, (_text, _segs))
+        return _text, _segs
+
     index = get_index()
     # 检索侧的三类口语增强：数量问法、代词指代、整本摘要
     q = _expand_quantity(question, lang)

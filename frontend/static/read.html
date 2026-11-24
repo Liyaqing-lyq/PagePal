@@ -1803,8 +1803,14 @@ function wordMark(p, q) {
   return null;
 }
 
+// 「高亮这句话」沿用上一次查找/高亮过的词（中文演示脚本第 19 步）。
+// 只在成功命中时更新，避免一句没找到的话把上下文冲掉。
+let lastWord = "";
+
 function paintWordMark(p, m, q) {
   showPageImage(true);
+  const label = q || m.text || "";
+  if (q) lastWord = q;
   const src = p.page_image || p.image;
   const img = $("pageimg");
   const ready = () => {
@@ -1822,8 +1828,8 @@ function paintWordMark(p, m, q) {
   else if (img.dataset.src !== src) {
     img.dataset.src = src; img.onload = ready; img.src = src;
   } else { if (img.complete) ready(); else img.onload = ready; }
-  $("find-hit").textContent = `第 ${p.page_no} 页 · 「${q}」已标亮`;
-  owl.say(`「${q}」在这页，帮你标亮啦～`, { ttl: 3200 });
+  $("find-hit").textContent = `第 ${p.page_no} 页 · 「${label}」已标亮`;
+  owl.say(`「${label}」在这页，帮你标亮啦～`, { ttl: 3200 });
 }
 
 // 「查找文字 X」：全书搜，跳页并把那个字框起来
@@ -1843,7 +1849,9 @@ function findText(q) {
 
 // 「高亮文字 X」：先高亮当前页（演示脚本里通常就在当前页），
 // 当前页没有才自动跳到有这个字的那一页，避免说错页就亮不起来。
+// q 为空表示「高亮这句话」，沿用上一次查找/高亮的词。
 function highlightText(q) {
+  q = q || lastWord;
   if (!q || !book) return { ok: false };
   let i = pageIdx, m = wordMark(book.pages[i], q);
   if (!m) {

@@ -566,7 +566,10 @@ async def qa_stream(body: dict):
             {"stage": "nlu", "intent": nlu["intent"], "lang": lang},
             ensure_ascii=False) + "\n\n"
 
-        text, evidences = qa.answer(book_id, nlu["query"], lang=lang)
+        # original 传的是用户原话：NLU 可能改写 query，演示脚本登记的固定问句
+        # 按原话匹配才稳，回答语言也始终以原话为准。
+        text, evidences = qa.answer(book_id, nlu["query"], lang=lang,
+                                    original=question)
         text = guard.wrap_output(text, lang=lang)
         # 逐句流式下发，前端边收边请求 TTS（首字出声 < 2s 的关键）
         for sentence in _sentences(text):

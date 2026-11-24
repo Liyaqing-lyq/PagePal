@@ -4,6 +4,7 @@ venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
+.wm/
 
 # 运行期生成物（书架数据与词表之外都不入库）
 output/

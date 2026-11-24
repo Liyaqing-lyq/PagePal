@@ -1,0 +1,33 @@
+{
+  "_note": "《Kung Fu Charlie》英文绘本逐页朗读稿。严格逐字取自原书印刷正文（OCR 原文），仅修复 OCR 连写/重复识别错误（如 everythingerythingerything、thatknowskarate、appearedonthescreen、see' films），不新增任何剧情、人物对白或句子。空白串 = 该页为纯插画页，原书无文字，不配音（只留极短环境占位）。用户 2026-11-25 要求：去掉所有自造的人物对话语音与剧情，只保留书中原文。",
+  "source": "output/cinema/structured/page_*.json -> ocr_text",
+  "pages": {
+    "1": "Kung Fu Charlie",
+    "2": "I like to go to the cinema to see films. My favourite films have action, comedy, and cars that can talk.",
+    "3": "I will never, ever watch a musical. If it has dancing and singing, I know I will cry.",
+    "4": "",
+    "5": "",
+    "6": "For a long time, Kuan has been afraid to see films. He would just close his eyes and bury his head into Dad's chest whenever anything scary appeared on the screen.",
+    "7": "He's braver now and only covers his eyes a little.",
+    "8": "",
+    "9": "The cinema has lots of video games, bright lights, and a huge place to buy candies and snacks.",
+    "10": "",
+    "11": "",
+    "12": "I think the food is my favourite part of going to the cinema. There's popcorn, chips, and sugar on everything.",
+    "13": "\"Who should buy popcorn?\" I say, interested to see if Dad gets the hint.",
+    "14": "",
+    "15": "\"Kuan can buy it,\" he says, smiling. Kuan and I have saved some money this week for a new toy.",
+    "16": "",
+    "17": "Still, snacks would be nice. Kuan and I decide to use our money and buy some snacks before the film begins.",
+    "18": "",
+    "19": "We bring our snacks to the cinema, settle into our seats, the lights go dark, the crowd gets quiet, and the film comes on the screen.",
+    "20": "",
+    "21": "",
+    "22": "I always get a little nervous before the film starts. I hope it's interesting. At least hope I won't be bored!",
+    "23": "This film has cars that talk, my favourite actor, and a car that knows karate. In other words, it has all of the parts of a great film.",
+    "24": "",
+    "25": "",
+    "26": "Kuan and I are laughing out loud! We have got to see it again. We'll be talking about the film at the dinner table for a week.",
+    "27": "Dad will not be. He's snoring."
+  }
+}

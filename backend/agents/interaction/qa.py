@@ -93,24 +93,27 @@ _FIND_RULE = {"zh": _FIND_RULE_ZH, "en": _FIND_RULE_EN}
 _cache: dict = {}
 
 
-def answer(book_id: str, question: str, lang: str = "") -> Tuple[str, List[VideoSegment]]:
+def answer(book_id: str, question: str, lang: str = "",
+           original: str = "") -> Tuple[str, List[VideoSegment]]:
     """返回 (答案文本, 证据段列表)。命中缓存直接回。
 
     lang 由调用方按「用户原始提问」传入（NLU 可能改写 query，语言必须以原话为准）；
-    不传时自动检测。zh / en。
+    不传时自动检测。zh / en。original 是用户原话，用于命中演示脚本的固定问句。
     """
     lang = lang or lang_of(question)
     if lang not in ("zh", "en"):
         lang = "zh"
-    cache_key = (book_id, question.strip(), lang)
+    cache_key = (book_id, question.strip(), original.strip(), lang)
     if cache_key in _cache:
         return _cache[cache_key]
 
-    # 演示脚本里的固定问句（Which film? / Is Dad awake? …）优先走离线标准答案：
+    # 演示脚本里的固定问句（Which film? / 它叫什么？…）优先走离线标准答案：
     # 绘本是英文、检索索引是中文 caption 时容易零召回而误答"书里没讲"，
     # 这里直接给出与画面页码一致的标准答案，并挂上该页证据让前端同步跳页。
+    # NLU 可能把短问句改写过，所以先用用户原话查一次，再用改写后的 query 兜底。
     from backend.services import scene_index as _scene_index
-    hit = _scene_index.demo_answer(book_id, question)
+    hit = (_scene_index.demo_answer(book_id, original)
+           or _scene_index.demo_answer(book_id, question))
     if hit:
         _index = get_index()
         if book_id not in _index.segments:
@@ -119,7 +122,7 @@ def answer(book_id: str, question: str, lang: str = "") -> Tuple[str, List[Video
         _segs = [s for s in pool if s.page_no == hit["page"]] or list(pool)[:1]
         _cite = (f"\nSource: Page {hit['page']}" if lang == "en"
                  else f"\n出处：第{hit['page']}页")
-        _text = _safety_note(question, hit["answer"] + _cite, lang)
+        _text = _safety_note(original or question, hit["answer"] + _cite, lang)
         _put_cache(cache_key, (_text, _segs))
         return _text, _segs
 

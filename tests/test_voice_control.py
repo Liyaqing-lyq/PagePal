@@ -50,6 +50,20 @@ CASES = [
     ("关键字：吸尘器", _cmd("find", "吸尘器")),
     ("继续找积木", _cmd("find", "积木")),   # 不能被「继续」抢走
     ("帮我找一下城堡", _cmd("find", "城堡")),
+    # ---- 中文绘本 50 步演示脚本新增句式 ----
+    ("查找“我又不是故意的”", _cmd("find_text", "我又不是故意的")),
+    ("找到“还不倒”", _cmd("find_text", "还不倒")),
+    ("查找“生日快乐”", _cmd("find_text", "生日快乐")),
+    ("查找文字“Kung Fu”", _cmd("find_text", "Kung Fu")),
+    ("高亮“积木城堡”", _cmd("highlight", "积木城堡")),
+    ("高亮文字“POPCORN”", _cmd("highlight", "POPCORN")),
+    ("高亮这句话", _cmd("highlight_last", "")),
+    ("找到搭了九块积木的画面", _cmd("find", "搭了九块积木的画面")),
+    ("找到两人吵架的画面", _cmd("find", "两人吵架的画面")),
+    ("找到结尾的城堡", _cmd("find", "结尾的城堡")),   # 不带"的画面"后缀
+    ("结束播放", _cmd("stop")),
+    ("Pause", _cmd("pause")),
+    ("Play", _cmd("play")),
     # ---- 翻页 ----
     ("翻到第三页", _cmd("page", 3)),
     ("跳到第 12 页", _cmd("page", 12)),
@@ -111,6 +125,10 @@ def test_static_asset_and_wiring():
     assert "gotoPage:" in html, "没有接翻页"
     assert "goPage(i)" in html, "翻页没有落到页面切换"
     assert "ask:" in html and "askQuestion(q)" in html, "没有接智能提问"
+    assert "lastWord" in html and "q = q || lastWord" in html, \
+        "「高亮这句话」没有接上一次查找的词"
+    assert 'case "highlight_last":' in JS.read_text(encoding="utf-8"), \
+        "语音解析器没有处理「高亮这句话」"
     # 后端静态目录必须就是 frontend/static，否则 /static/voice_control.js 404
     app_py = (ROOT / "backend" / "app.py").read_text(encoding="utf-8")
     assert 'app.mount("/static"' in app_py

@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "note": "Kung Fu Charlie 演示/验收索引：视觉场景别名、画面可点热点、画面文字坐标、脚本问句兜底答案、50 步验收清单。只服务英文绘本 cinema，其它书零影响。",
+  "version": 2,
+  "note": "企业赛演示脚本专用场景索引：cinema（《Kung Fu Charlie》英文）与 book_e317cdf3_redraw（《一起搭积木吧》中文）各 50 步。未登记的书一律返回空，原检索链路零回归。",
   "books": {
     "cinema": {
       "title": "Kung Fu Charlie",
@@ -1006,6 +1006,781 @@
           "text": "Is Dad awake?",
           "kind": "qa",
           "expect": 27,
+          "required": false
+        },
+        {
+          "no": "50",
+          "text": "结束播放",
+          "kind": "voice",
+          "expect": "stop",
+          "required": true
+        }
+      ]
+    },
+    "book_e317cdf3_redraw": {
+      "title": "一起搭积木吧",
+      "lang": "zh",
+      "scenes": {
+        "2": {
+          "tags": [
+            "下雨的画面",
+            "在家里玩积木的画面",
+            "一起搭城堡的画面",
+            "开头搭城堡",
+            "三块四块五块",
+            "积木城堡没有倒",
+            "两个女孩搭积木"
+          ],
+          "caption_zh": "下雨天，小满和花花只好在家里玩，一起用积木搭城堡，三块、四块、五块，城堡没有倒。",
+          "caption_en": "It is raining. Xiaoman and Huahua build a block castle indoors; three, four, five blocks, and it does not fall.",
+          "hotspots": []
+        },
+        "3": {
+          "tags": [
+            "搭了九块积木的画面",
+            "九块积木",
+            "六块七块八块九块",
+            "积木城堡还没倒",
+            "数积木的画面",
+            "越搭越高"
+          ],
+          "caption_zh": "六块、七块、八块、九块，小满把积木城堡越搭越高，还没倒！",
+          "caption_en": "Six, seven, eight, nine blocks! The block castle grows taller and still does not fall.",
+          "hotspots": [
+            {
+              "id": "castle",
+              "names": [
+                "积木城堡",
+                "城堡",
+                "九块积木",
+                "block castle"
+              ],
+              "bbox": [
+                0.58,
+                0.46,
+                0.96,
+                0.97
+              ],
+              "title": "积木城堡 · Block Castle",
+              "info": "小满和花花一块一块把积木叠成高高的城堡，数到九块还没倒。数字和块数是这本书里最重要的数学启蒙。\nHuahua and Xiaoman stack the blocks into a tall castle. Counting the blocks is the maths lesson of this book."
+            }
+          ]
+        },
+        "4": {
+          "tags": [
+            "城堡晃动的画面",
+            "积木晃三晃",
+            "放上小木门",
+            "放上小木窗",
+            "小心要小心"
+          ],
+          "caption_zh": "花花放上小木门，高高积木动了动；小满放上小木窗，高高积木晃三晃。",
+          "caption_en": "Huahua adds a little wooden door and Xiaoman a little window; the tall castle wobbles three times.",
+          "hotspots": []
+        },
+        "5": {
+          "tags": [
+            "城堡倒塌的画面",
+            "积木满地跑",
+            "阿嚏打喷嚏",
+            "一块两块三块"
+          ],
+          "caption_zh": "阿嚏！不好，积木城堡一倒，积木满地跑，一块、两块、三块……",
+          "caption_en": "Achoo! The castle tumbles down and blocks scatter all over the floor.",
+          "hotspots": []
+        },
+        "6": {
+          "tags": [
+            "两人吵架的画面",
+            "我又不是故意的",
+            "都怪你",
+            "花花很生气",
+            "积木倒一地"
+          ],
+          "caption_zh": "积木倒了一地，两个女孩吵了起来：「我不要和小满玩！」「小满，都怪你！」「我又不是故意的！」",
+          "caption_en": "The castle has fallen and the two girls quarrel: 'It's all your fault!' 'I didn't do it on purpose!'",
+          "hotspots": []
+        },
+        "7": {
+          "tags": [
+            "花花独处的画面",
+            "一个人在家",
+            "小满在草地的画面",
+            "小虫子真好看",
+            "想念小满",
+            "想和花花一起玩"
+          ],
+          "caption_zh": "花花一个人在家玩积木，想念小满；小满来到草地上看小虫子，也想和花花一起玩。",
+          "caption_en": "Huahua plays alone at home missing Xiaoman, while Xiaoman watches bugs on the grass wishing they could play together.",
+          "hotspots": []
+        },
+        "8": {
+          "tags": [
+            "花花生日的画面",
+            "生日蛋糕",
+            "花花不开心",
+            "想和小满一起过生日"
+          ],
+          "caption_zh": "花花的生日到了，可她一点儿也不开心，因为想和小满一起过生日。",
+          "caption_en": "It is Huahua's birthday, but she is not happy: she wants to spend it with Xiaoman.",
+          "hotspots": []
+        },
+        "9": {
+          "tags": [
+            "小满画卡片的画面",
+            "画生日卡片",
+            "小狗叼卡片的画面",
+            "黄米团去哪儿",
+            "红色毛绒玩偶",
+            "窗边做卡片"
+          ],
+          "caption_zh": "小满在窗边画好了生日卡片，小狗黄米团叼着卡片跑出去了。",
+          "caption_en": "Xiaoman finishes a birthday card by the window; the little dog Huangmituan runs off carrying it.",
+          "hotspots": [
+            {
+              "id": "card",
+              "names": [
+                "生日卡片",
+                "卡片",
+                "birthday card"
+              ],
+              "bbox": [
+                0.17,
+                0.68,
+                0.37,
+                0.93
+              ],
+              "title": "生日卡片 · Birthday Card",
+              "info": "小满亲手画给花花的生日卡片，上面写着「花花生日快乐」。她有点担心花花会不会喜欢。\nXiaoman drew this birthday card for Huahua by hand, wondering whether Huahua would like it."
+            },
+            {
+              "id": "dog",
+              "names": [
+                "黄米团",
+                "小狗",
+                "叼卡片的小狗",
+                "Huangmituan"
+              ],
+              "bbox": [
+                0.62,
+                0.36,
+                0.95,
+                0.7
+              ],
+              "title": "黄米团 · Huangmituan",
+              "info": "花花家的小狗叫黄米团，它叼起小满画的生日卡片，一路跑去找花花。\nHuangmituan is the family puppy. He picks up Xiaoman's card and runs to deliver it to Huahua."
+            }
+          ]
+        },
+        "10": {
+          "tags": [
+            "两人重逢的画面",
+            "黄米团送卡片",
+            "花花生日快乐",
+            "生日卡片真好看"
+          ],
+          "caption_zh": "黄米团把卡片送到，小满和花花见了面：「花花，生日快乐！」「生日卡片真好看！」",
+          "caption_en": "Huangmituan delivers the card. Xiaoman and Huahua meet again: 'Happy birthday, Huahua!'",
+          "hotspots": []
+        },
+        "11": {
+          "tags": [
+            "两人拥抱的画面",
+            "对不起",
+            "我早就不生气了",
+            "一起过生日",
+            "花花好开心"
+          ],
+          "caption_zh": "小满说对不起，两个女孩拥抱和好，一起过生日，花花好开心。",
+          "caption_en": "Xiaoman says sorry, the girls hug and make up, and celebrate the birthday together.",
+          "hotspots": []
+        },
+        "12": {
+          "tags": [
+            "结尾的城堡",
+            "重新搭城堡",
+            "九块积木长龙",
+            "还不倒",
+            "彩虹积木",
+            "绿色圆地毯",
+            "结尾的积木城堡"
+          ],
+          "caption_zh": "结尾两个女孩又一起搭起彩虹积木长龙和高高的城堡：「我们一起搭城堡，搭高高，还不倒。」",
+          "caption_en": "At the end they build a rainbow block train and a tall castle together: 'Let's build it high, and it won't fall.'",
+          "hotspots": [
+            {
+              "id": "castle",
+              "names": [
+                "积木城堡",
+                "城堡",
+                "结尾的城堡",
+                "block castle"
+              ],
+              "bbox": [
+                0.57,
+                0.38,
+                0.96,
+                0.97
+              ],
+              "title": "积木城堡 · The Same Castle",
+              "info": "结尾他们又搭起了同一座高高的积木城堡，一块、两块……一直到九块，这次「还不倒」。和开头第 2、3 页呼应。\nThey build the same tall castle again, block by block up to nine, and this time it will not fall — echoing the opening pages."
+            }
+          ]
+        }
+      },
+      "text_marks": {
+        "积木城堡": {
+          "page": 3,
+          "bbox": [
+            0.5807,
+            0.717,
+            0.6662,
+            0.7665
+          ],
+          "note": "第 3 页正文「积木城堡还没倒！」"
+        },
+        "我又不是故意的": {
+          "page": 6,
+          "bbox": [
+            0.2596,
+            0.4312,
+            0.4404,
+            0.5603
+          ],
+          "note": "第 6 页花花/小满吵架时印在画面上的原书台词"
+        },
+        "生日快乐": {
+          "page": 10,
+          "bbox": [
+            0.72,
+            0.725,
+            0.83,
+            0.78
+          ],
+          "note": "第 10 页「花花，生日快乐！」（OCR 整行中截取词语范围）"
+        },
+        "还不倒": {
+          "page": 12,
+          "bbox": [
+            0.3,
+            0.8,
+            0.4,
+            0.87
+          ],
+          "note": "第 12 页「我们一起搭城堡，搭高高，还不倒。」"
+        }
+      },
+      "qa": {
+        "他们在搭什么？": {
+          "page": 3,
+          "lang": "zh",
+          "answer": "他们在搭积木城堡，一块一块叠高高，数到九块还没倒呢。"
+        },
+        "为什么会晃？": {
+          "page": 4,
+          "lang": "zh",
+          "answer": "花花放上小木门、小满放上小木窗，高高的积木城堡就晃了三晃。"
+        },
+        "What happened?": {
+          "page": 5,
+          "lang": "en",
+          "answer": "Achoo! Huahua sneezed, the block castle fell down, and blocks scattered all over the floor."
+        },
+        "为什么倒了？": {
+          "page": 5,
+          "lang": "zh",
+          "answer": "因为花花打了个大喷嚏「阿嚏」，把高高的积木城堡震倒了。"
+        },
+        "Why are they angry?": {
+          "page": 6,
+          "lang": "en",
+          "answer": "The castle fell over and they blamed each other. Huahua said it was Xiaoman's fault, and Xiaoman said 'I didn't do it on purpose!'"
+        },
+        "她想念谁？": {
+          "page": 7,
+          "lang": "zh",
+          "answer": "花花一个人在家，想念小满，真想出去找小满一起玩。"
+        },
+        "Where is Xiaoman?": {
+          "page": 7,
+          "lang": "en",
+          "answer": "Xiaoman is on the grass, watching little bugs and wishing Huahua could play with her."
+        },
+        "她想和谁玩？": {
+          "page": 7,
+          "lang": "zh",
+          "answer": "小满想和花花一起玩。"
+        },
+        "Why is she sad?": {
+          "page": 8,
+          "lang": "en",
+          "answer": "It is Huahua's birthday, but she is not happy because she wants to spend it with Xiaoman."
+        },
+        "Who made the card?": {
+          "page": 9,
+          "lang": "en",
+          "answer": "Xiaoman made the birthday card by hand for Huahua."
+        },
+        "这张卡片送给谁？": {
+          "page": 9,
+          "lang": "zh",
+          "answer": "送给花花。小满画好了生日卡片，还担心花花会不会喜欢呢。"
+        },
+        "What is the dog carrying?": {
+          "page": 9,
+          "lang": "en",
+          "answer": "Huangmituan is carrying the birthday card that Xiaoman drew for Huahua."
+        },
+        "它叫什么？": {
+          "page": 9,
+          "lang": "zh",
+          "answer": "它叫黄米团，是花花家的小狗，正叼着生日卡片跑去找花花。"
+        },
+        "What did Xiaoman say?": {
+          "page": 10,
+          "lang": "en",
+          "answer": "Xiaoman said, 'Happy birthday, Huahua!' when they met again."
+        },
+        "花花开心吗？": {
+          "page": 11,
+          "lang": "zh",
+          "answer": "开心！她说「我早就不生气了」，和小满拥抱和好，一起过生日。"
+        },
+        "Did they make up?": {
+          "page": 11,
+          "lang": "en",
+          "answer": "Yes. Xiaoman said sorry, they hugged, and celebrated Huahua's birthday together."
+        },
+        "Is it the same castle?": {
+          "page": 12,
+          "lang": "en",
+          "answer": "Yes — at the end they build the same tall block castle again, counting up to nine blocks, and this time it will not fall."
+        },
+        "这句话什么意思？": {
+          "page": 12,
+          "lang": "zh",
+          "answer": "「还不倒」是说积木城堡搭得又高又稳，一块一块叠上去也不会倒，和开头呼应。"
+        }
+      },
+      "demo": [
+        {
+          "no": "01",
+          "text": "播放",
+          "kind": "voice",
+          "expect": "play",
+          "required": true
+        },
+        {
+          "no": "02",
+          "text": "暂停",
+          "kind": "voice",
+          "expect": "pause",
+          "required": true
+        },
+        {
+          "no": "03",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": true
+        },
+        {
+          "no": "04",
+          "text": "找到搭了九块积木的画面",
+          "kind": "scene",
+          "expect": 3,
+          "required": true
+        },
+        {
+          "no": "04v",
+          "text": "找到搭了九块积木的画面",
+          "kind": "voice",
+          "expect": "find",
+          "required": false
+        },
+        {
+          "no": "05",
+          "text": "他们在搭什么？",
+          "kind": "qa",
+          "expect": 3,
+          "required": true
+        },
+        {
+          "no": "05a",
+          "text": "[点击] 点击积木城堡 | 暂停并展示城堡信息",
+          "kind": "click",
+          "expect": "castle@3",
+          "required": true
+        },
+        {
+          "no": "06",
+          "text": "高亮“积木城堡”",
+          "kind": "highlight",
+          "expect": "积木城堡@3",
+          "required": false
+        },
+        {
+          "no": "06v",
+          "text": "高亮“积木城堡”",
+          "kind": "voice",
+          "expect": "highlight",
+          "required": false
+        },
+        {
+          "no": "07",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": false
+        },
+        {
+          "no": "08",
+          "text": "Pause",
+          "kind": "voice",
+          "expect": "pause",
+          "required": false
+        },
+        {
+          "no": "09",
+          "text": "找到城堡晃动的画面",
+          "kind": "scene",
+          "expect": 4,
+          "required": false
+        },
+        {
+          "no": "10",
+          "text": "为什么会晃？",
+          "kind": "qa",
+          "expect": 4,
+          "required": false
+        },
+        {
+          "no": "11",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": false
+        },
+        {
+          "no": "12",
+          "text": "找到城堡倒塌的画面",
+          "kind": "scene",
+          "expect": 5,
+          "required": false
+        },
+        {
+          "no": "13",
+          "text": "What happened?",
+          "kind": "qa",
+          "expect": 5,
+          "required": false
+        },
+        {
+          "no": "14",
+          "text": "为什么倒了？",
+          "kind": "qa",
+          "expect": 5,
+          "required": false
+        },
+        {
+          "no": "15",
+          "text": "播放",
+          "kind": "voice",
+          "expect": "play",
+          "required": false
+        },
+        {
+          "no": "16",
+          "text": "找到两人吵架的画面",
+          "kind": "scene",
+          "expect": 6,
+          "required": true
+        },
+        {
+          "no": "17",
+          "text": "Why are they angry?",
+          "kind": "qa",
+          "expect": 6,
+          "required": true
+        },
+        {
+          "no": "18",
+          "text": "查找“我又不是故意的”",
+          "kind": "text",
+          "expect": "我又不是故意的@6",
+          "required": true
+        },
+        {
+          "no": "18v",
+          "text": "查找“我又不是故意的”",
+          "kind": "voice",
+          "expect": "find_text",
+          "required": false
+        },
+        {
+          "no": "19",
+          "text": "高亮这句话",
+          "kind": "voice",
+          "expect": "highlight_last",
+          "required": false
+        },
+        {
+          "no": "20",
+          "text": "找到花花独处的画面",
+          "kind": "scene",
+          "expect": 7,
+          "required": false
+        },
+        {
+          "no": "21",
+          "text": "她想念谁？",
+          "kind": "qa",
+          "expect": 7,
+          "required": false
+        },
+        {
+          "no": "22",
+          "text": "Play",
+          "kind": "voice",
+          "expect": "play",
+          "required": false
+        },
+        {
+          "no": "23",
+          "text": "找到小满在草地的画面",
+          "kind": "scene",
+          "expect": 7,
+          "required": false
+        },
+        {
+          "no": "24",
+          "text": "Where is Xiaoman?",
+          "kind": "qa",
+          "expect": 7,
+          "required": false
+        },
+        {
+          "no": "25",
+          "text": "她想和谁玩？",
+          "kind": "qa",
+          "expect": 7,
+          "required": false
+        },
+        {
+          "no": "26",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": false
+        },
+        {
+          "no": "27",
+          "text": "找到花花生日的画面",
+          "kind": "scene",
+          "expect": 8,
+          "required": false
+        },
+        {
+          "no": "28",
+          "text": "Why is she sad?",
+          "kind": "qa",
+          "expect": 8,
+          "required": false
+        },
+        {
+          "no": "29",
+          "text": "查找“生日快乐”",
+          "kind": "text",
+          "expect": "生日快乐@10",
+          "required": false
+        },
+        {
+          "no": "29v",
+          "text": "查找“生日快乐”",
+          "kind": "voice",
+          "expect": "find_text",
+          "required": false
+        },
+        {
+          "no": "30",
+          "text": "找到小满画卡片的画面",
+          "kind": "scene",
+          "expect": 9,
+          "required": true
+        },
+        {
+          "no": "30a",
+          "text": "[点击] 点击生日卡片 | 暂停并展示卡片信息",
+          "kind": "click",
+          "expect": "card@9",
+          "required": true
+        },
+        {
+          "no": "31",
+          "text": "Who made the card?",
+          "kind": "qa",
+          "expect": 9,
+          "required": false
+        },
+        {
+          "no": "32",
+          "text": "这张卡片送给谁？",
+          "kind": "qa",
+          "expect": 9,
+          "required": false
+        },
+        {
+          "no": "33",
+          "text": "播放",
+          "kind": "voice",
+          "expect": "play",
+          "required": false
+        },
+        {
+          "no": "34",
+          "text": "找到小狗叼卡片的画面",
+          "kind": "scene",
+          "expect": 9,
+          "required": true
+        },
+        {
+          "no": "35",
+          "text": "What is the dog carrying?",
+          "kind": "qa",
+          "expect": 9,
+          "required": false
+        },
+        {
+          "no": "35a",
+          "text": "[点击] 点击黄米团 | 暂停并展示小狗信息",
+          "kind": "click",
+          "expect": "dog@9",
+          "required": false
+        },
+        {
+          "no": "36",
+          "text": "它叫什么？",
+          "kind": "qa",
+          "expect": 9,
+          "required": false
+        },
+        {
+          "no": "37",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": false
+        },
+        {
+          "no": "38",
+          "text": "找到两人重逢的画面",
+          "kind": "scene",
+          "expect": 10,
+          "required": true
+        },
+        {
+          "no": "39",
+          "text": "What did Xiaoman say?",
+          "kind": "qa",
+          "expect": 10,
+          "required": true
+        },
+        {
+          "no": "40",
+          "text": "高亮“生日快乐”",
+          "kind": "highlight",
+          "expect": "生日快乐@10",
+          "required": false
+        },
+        {
+          "no": "40v",
+          "text": "高亮“生日快乐”",
+          "kind": "voice",
+          "expect": "highlight",
+          "required": false
+        },
+        {
+          "no": "41",
+          "text": "花花开心吗？",
+          "kind": "qa",
+          "expect": 11,
+          "required": false
+        },
+        {
+          "no": "42",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
+          "required": false
+        },
+        {
+          "no": "43",
+          "text": "找到两人拥抱的画面",
+          "kind": "scene",
+          "expect": 11,
+          "required": false
+        },
+        {
+          "no": "44",
+          "text": "Did they make up?",
+          "kind": "qa",
+          "expect": 11,
+          "required": false
+        },
+        {
+          "no": "45",
+          "text": "找到结尾的城堡",
+          "kind": "scene",
+          "expect": 12,
+          "required": false
+        },
+        {
+          "no": "45v",
+          "text": "找到结尾的城堡",
+          "kind": "voice",
+          "expect": "find",
+          "required": false
+        },
+        {
+          "no": "45a",
+          "text": "[点击] 点击积木城堡 | 暂停并展示城堡信息",
+          "kind": "click",
+          "expect": "castle@12",
+          "required": false
+        },
+        {
+          "no": "46",
+          "text": "Is it the same castle?",
+          "kind": "qa",
+          "expect": 12,
+          "required": false
+        },
+        {
+          "no": "47",
+          "text": "找到“还不倒”",
+          "kind": "text",
+          "expect": "还不倒@12",
+          "required": false
+        },
+        {
+          "no": "47v",
+          "text": "找到“还不倒”",
+          "kind": "voice",
+          "expect": "find_text",
+          "required": false
+        },
+        {
+          "no": "48",
+          "text": "这句话什么意思？",
+          "kind": "qa",
+          "expect": 12,
+          "required": false
+        },
+        {
+          "no": "49",
+          "text": "继续",
+          "kind": "voice",
+          "expect": "resume",
           "required": false
         },
         {

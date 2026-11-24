@@ -29,7 +29,10 @@ def understand(question: str) -> dict:
         if pat.search(q):
             intent = name
             break
-    if len(q) >= 6:
+    # 短但已经是完整问句（「它叫什么？」「她想念谁？」）不必走小模型改写：
+    # 改写既增加首字延迟、又要花上游额度，还会把演示脚本里登记好的固定问句
+    # 换成另一种说法，导致离线标准答案匹配不上。只有口语碎片才需要补全。
+    if len(q) >= 6 or q.endswith(("？", "?")):
         return {"query": q, "intent": intent}
     # 太短/太口语的 query 用小模型改写，检索召回才有戏
     llm = LLMClient(model=config.llm_lite_model)

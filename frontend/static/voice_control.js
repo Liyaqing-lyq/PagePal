@@ -50,8 +50,13 @@
   /* 企业赛演示脚本专用句式：必须在 norm() 之前用原话匹配。
      - 引号里的 "Kung Fu" 不能被 norm 挤成 "KungFu"（英文词要保留空格）
      - "…的画面" 不能被 cleanKeyword 削掉（"机器人的画面" 只能命中第 13 页） */
-  var FIND_TEXT_RE = /^(?:查找|搜寻|搜索|找)\s*文字\s*[“"「『']?(.+?)[”"」』']?\s*$/;
+  // 中文演示脚本里「查找"我又不是故意的"」「找到"还不倒"」省略了"文字"二字，
+  // 靠引号识别成找文字；不带引号的「找到搭了九块积木的画面」仍走找画面。
+  var FIND_TEXT_RE = /^(?:查找|搜寻|搜索|找|找到|找一找|找找)\s*文字\s*[“"「『']?(.+?)[”"」』']?\s*$/;
+  var FIND_QUOTED_RE = /^(?:查找|搜寻|搜索|找|找到|找一找|找找)\s*[“"「『'](.+?)[”"」』']\s*$/;
   var HL_TEXT_RE = /^高亮\s*(?:文字|词语|单词)?\s*[“"「『']?(.+?)[”"」』']?\s*$/;
+  // 「高亮这句话」：沿用上一次查找/高亮的词（脚本里紧跟「查找"我又不是故意的"」）
+  var HL_LAST_RE = /^高亮\s*(?:这句话|这句|这个词|那句话|上一句|刚才那句|刚才的)\s*$/;
   var SCENE_RE = /^(?:找到|找一找|找找|帮我找|寻找|查找|搜一搜|搜一下|搜|show me|find)\s*(.+?)\s*$/i;
   var STOP_RE = /^(?:结束播放|停止播放|结束|停止|不看了|关掉|退出播放|stop|end|finish)/i;
   var EN_CTRL_RE = /^(pause|play|start|continue|resume|stop)\b/i;
@@ -108,6 +113,14 @@
     if (STOP_RE.test(rawS)) return { type: "stop" };
     var pre = rawS.match(FIND_TEXT_RE);
     if (pre && pre[1].trim()) return { type: "find_text", value: pre[1].trim() };
+    // 中文演示脚本「查找"我又不是故意的"」「找到"还不倒"」省略"文字"二字，
+    // 靠引号判成找文字；不带引号的「找到搭了九块积木的画面」继续走找画面。
+    pre = rawS.match(FIND_QUOTED_RE);
+    if (pre && pre[1].trim()) return { type: "find_text", value: pre[1].trim() };
+    // 「高亮这句话」沿用上一次查找/高亮的词，必须在 HL_TEXT_RE 之前判，
+    // 否则会被当成要找「这句话」四个字。
+    pre = rawS.match(HL_LAST_RE);
+    if (pre) return { type: "highlight_last", value: "" };
     pre = rawS.match(HL_TEXT_RE);
     if (pre && pre[1].trim()) return { type: "highlight", value: pre[1].trim() };
     pre = rawS.match(EN_CTRL_RE);
@@ -120,9 +133,18 @@
       return { type: "play" };
     }
     pre = rawS.match(SCENE_RE);
-    if (pre && /画面/.test(rawS)) {
+    if (pre) {
       var sceneWord = pre[1].replace(/[，。！？、,.!?~…]+$/g, "").trim();
-      if (sceneWord) return { type: "find", value: sceneWord };
+      if (sceneWord && /画面/.test(rawS)) {
+        return { type: "find", value: sceneWord };
+      }
+      // 中文脚本第 45 步「找到结尾的城堡」不带"的画面"后缀，仍是找画面；
+      // 带引号的找文字、「寻找关键字 X」与「第 N 页」不能抢到这里。
+      if (sceneWord && !/[“"「『'’]/.test(rawS) &&
+          !/(文字|关键字|关键词|第[零〇一二两三四五六七八九十百\d]+页)/.test(rawS)) {
+        var cleaned = cleanKeyword(sceneWord);
+        if (cleaned) return { type: "find", value: cleaned };
+      }
     }
 
     // 1) 找关键字（"继续找积木" 也必须走这里，不能被「继续」抢走）
@@ -170,7 +192,8 @@
     play: "开始播放", pause: "已暂停", resume: "继续播放",
     replay: "重播本页", find: "找一找", page: "翻页",
     next: "下一页", prev: "上一页", ask: "我来想想",
-    find_text: "查找文字", highlight: "高亮文字", stop: "结束播放"
+    find_text: "查找文字", highlight: "高亮文字",
+    highlight_last: "高亮这句", stop: "结束播放"
   };
 
   function mount(opts) {
@@ -261,6 +284,9 @@
         case "highlight": return extra && extra.ok
           ? "「" + (it.value || "") + "」已经标亮啦～"
           : "这一页没有这个字，我帮你到全书找找？";
+        case "highlight_last": return extra && extra.ok
+          ? "刚才那句话已经标亮啦～"
+          : "我忘了刚才找的是哪句啦，再说一次？";
         case "page": return "翻到第 " + (it.value || "?") + " 页啦～";
         case "next": return "好，翻下一页～";
         case "prev": return "好，回到上一页～";
@@ -311,6 +337,12 @@
             note = extra && extra.ok ? ("→ 第 " + (extra.page || "?") + " 页")
                                      : "→ 没找到";
             break;
+          case "highlight_last":
+            // 「高亮这句话」：把上一次查找/高亮过的词再框一次
+            extra = opts.highlightText ? opts.highlightText(null) : null;
+            note = extra && extra.ok ? ("→ 第 " + (extra.page || "?") + " 页")
+                                     : "→ 没找到";
+            break;
           case "stop":
             if (opts.stop) opts.stop();
             break;
@@ -336,7 +368,7 @@
                 (source === "server" ? "（云端）" : ""), "hit");
       say(feedback(it, extra),
           (it.type === "find" || it.type === "find_text" ||
-           it.type === "highlight") && !(extra && extra.ok)
+           it.type === "highlight" || it.type === "highlight_last") && !(extra && extra.ok)
           ? "think" : "happy");
       if (opts.onCommand) opts.onCommand(it, text, LABEL[it.type]);
     }

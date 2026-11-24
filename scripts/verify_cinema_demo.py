@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""《Kung Fu Charlie》英文绘本 50 步演示脚本验收。
+"""企业赛演示脚本验收（中英文两本绘本各 50 步）。
 
-对应需求「英文书需要完成这些测试，尤其是找画面这些」。
-data/scene_index.json 里的 demo 是验收清单（50 步 + 5 个 [点击] 子步，
-其中 15 个必选项）。逐条验证：
+data/scene_index.json 里每本书的 demo 是验收清单（50 步 + [点击] 子步
++ 语音解析复核，其中 15 个必选项）。逐条验证：
 
     voice      找 Node 直调 VoiceControl.parseCommand 判意图
     scene      找 scene_index.find_scene 判跳转页码
@@ -12,11 +11,12 @@ data/scene_index.json 里的 demo 是验收清单（50 步 + 5 个 [点击] 子�
     click      找该页 hotspots 里是否有这个物体、bbox 是否合法
     qa         找离线标准答案 + 出处页，并实调 qa.answer 确认走兜底
     静态接线    read.html / voice_control.js / book_artifacts 是否都接上
-    --http     带演示口令实测运行中的 /api/book/cinema/artifacts 与 /api/qa/stream
+    --http     带演示口令实测运行中的 /api/book/<id>/artifacts 与 /api/qa/stream
 
 用法：
-    python -m scripts.verify_cinema_demo
-    python -m scripts.verify_cinema_demo --http
+    python -m scripts.verify_cinema_demo                       # 英文书
+    python -m scripts.verify_cinema_demo --book book_e317cdf3_redraw
+    python -m scripts.verify_cinema_demo --all --http          # 两本全量 + 线上接口
 """
 
 import argparse
@@ -33,14 +33,15 @@ sys.path.insert(0, str(ROOT))
 
 from backend.services import scene_index as si  # noqa: E402
 
-BOOK = "cinema"
+DEFAULT_BOOK = "cinema"
 INDEX = ROOT / "data" / "scene_index.json"
 JS = ROOT / "frontend" / "static" / "voice_control.js"
 READ = ROOT / "frontend" / "static" / "read.html"
 
 
-def _steps():
-    return si.demo_steps(BOOK)
+def _books():
+    data = json.loads(INDEX.read_text(encoding="utf-8"))
+    return list((data.get("books") or {}).keys())
 
 
 def _voice_parse(texts):
@@ -62,8 +63,7 @@ def _voice_parse(texts):
         tmp.unlink(missing_ok=True)
 
 
-def _http_checks():
-    """实测运行中服务：需要后端已重启到含 scene_index 的版本。"""
+def _gate_headers():
     pw = ""
     env = ROOT / ".env"
     if env.is_file():
@@ -71,56 +71,97 @@ def _http_checks():
             m = re.match(r"\s*DEMO_PASSWORD\s*=\s*(.*)", line)
             if m:
                 pw = m.group(1).strip().strip('"').strip("'")
-    tok = hashlib.sha256(("pp:" + pw).encode()).hexdigest()
-    headers = {"Cookie": "pp_gate=" + tok}
+    return {"Cookie": "pp_gate=" + hashlib.sha256(("pp:" + pw).encode()).hexdigest()}
+
+
+def _http_checks(book):
+    """实测运行中服务：需要后端已重启到含两本书 scene_index 的版本。"""
+    headers = _gate_headers()
     out = []
+    base = "http://127.0.0.1:8300"
 
     req = urllib.request.Request(
-        "http://127.0.0.1:8300/api/book/cinema/artifacts", headers=headers)
+        f"{base}/api/book/{book}/artifacts", headers=headers)
     d = json.loads(urllib.request.urlopen(req, timeout=10).read())
     pages = {p["page_no"]: p for p in d.get("pages", [])}
-    out.append(("artifacts 页数 27", len(pages) == 27))
-    out.append(("p01 注入 scene_tags", bool(pages.get(1, {}).get("scene_tags"))))
-    out.append(("p11 注入 POPCORN 文字", any(
-        m["word"] == "POPCORN" for m in pages.get(11, {}).get("text_marks", []))))
-    out.append(("p13 注入机器人热点", any(
-        h["id"] == "robot" for h in pages.get(13, {}).get("hotspots", []))))
-    out.append(("p01 注入原页尺寸供重叠层对齐",
-                pages.get(1, {}).get("page_w") == 863
-                and pages.get(1, {}).get("page_h") == 1276))
+    scenes = si.scenes(book)
+    out.append((f"artifacts 页数 {len(scenes)}", len(pages) == len(scenes)))
+    tagged = next((int(k) for k, v in scenes.items() if v.get("tags")), None)
+    out.append(("注入 scene_tags",
+                bool(tagged and pages.get(tagged, {}).get("scene_tags"))))
+    marks = si.all_text_marks(book)
+    if marks:
+        w, meta = next(iter(marks.items()))
+        out.append((f"注入文字 {w}", any(
+            m["word"] == w for m in pages.get(int(meta["page"]), {}).get("text_marks", []))))
+    hot_page = next((int(k) for k, v in scenes.items() if v.get("hotspots")), None)
+    out.append(("注入热点", bool(hot_page and pages.get(hot_page, {}).get("hotspots"))))
+    any_page = next(iter(pages.values()), {})
+    out.append(("注入原页尺寸供重叠层对齐",
+                bool(any_page.get("page_w")) and bool(any_page.get("page_h"))))
 
-    body = json.dumps({"book_id": "cinema", "question": "Which film?",
-                       "session_id": "demo_verify"}).encode()
-    req = urllib.request.Request(
-        "http://127.0.0.1:8300/api/qa/stream", data=body, headers={
-            **headers, "Content-Type": "application/json"})
-    sse = urllib.request.urlopen(req, timeout=25).read().decode("utf-8", "ignore")
-    out.append(("qa/stream 离线标准答案", "Kung Fu Charlie" in sse))
-    out.append(("qa/stream 证据页 = 1", '"page_no": 1' in sse or
-                '"page_no":1' in sse))
+    qstep = next((s for s in si.demo_steps(book) if s["kind"] == "qa"), None)
+    if qstep:
+        body = json.dumps({"book_id": book, "question": qstep["text"],
+                           "session_id": "demo_verify"}).encode()
+        req = urllib.request.Request(
+            f"{base}/api/qa/stream", data=body,
+            headers={**headers, "Content-Type": "application/json"})
+        sse = urllib.request.urlopen(req, timeout=25).read().decode("utf-8", "ignore")
+        hit = si.demo_answer(book, qstep["text"]) or {}
+        out.append(("qa/stream 返回答案", '"stage": "answer"' in sse
+                    or '"stage":"answer"' in sse))
+        if hit.get("answer"):
+            probe = hit["answer"][:8]
+            out.append(("qa/stream 命中离线标准答案", probe in sse))
+        out.append((f"qa/stream 证据页 = {qstep['expect']}",
+                    f'"page_no": {qstep["expect"]}' in sse
+                    or f'"page_no":{qstep["expect"]}' in sse))
     return out
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--http", action="store_true", help="额外实测运行中的后端接口")
-    args = ap.parse_args()
+def _wiring():
+    read_src = READ.read_text(encoding="utf-8")
+    js_src = JS.read_text(encoding="utf-8")
+    app_src = (ROOT / "backend" / "app.py").read_text(encoding="utf-8")
+    qa_src = (ROOT / "backend" / "agents" / "interaction" / "qa.py").read_text(encoding="utf-8")
+    return [
+        ("read.html 定义 findText/highlightText", "function findText(" in read_src
+         and "function highlightText(" in read_src),
+        ("read.html 定义 paintHotspots/activateHotspot", "function paintHotspots(" in read_src
+         and "function activateHotspot(" in read_src),
+        ("read.html 定义 stopPlayback", "function stopPlayback(" in read_src),
+        ("read.html 记住上次查找的词（高亮这句话）", "lastWord" in read_src
+         and "q = q || lastWord" in read_src),
+        ("read.html 挂载 findText/highlightText/stop", all(
+            k in read_src for k in ("findText: (kw)", "highlightText: (kw)",
+                                    "stop: () => stopPlayback()"))),
+        ("voice_control.js 处理新意图", all(
+            k in js_src for k in ('case "find_text":', 'case "highlight":',
+                                  'case "highlight_last":', 'case "stop":'))),
+        ("book_artifacts 注入 scene_index", "scene_index" in app_src),
+        ("book_artifacts 注入原页尺寸 page_w/page_h", 'rec["page_w"]' in app_src),
+        ("read.html 按原页比例对齐热点/高亮层", "pg.page_w" in read_src),
+        ("qa.answer 按用户原话接入离线答案", "demo_answer" in qa_src
+         and "original" in qa_src),
+    ]
 
-    steps = _steps()
+
+def verify(book, with_http=False):
+    steps = si.demo_steps(book)
     if not steps:
-        raise SystemExit("scene_index.json 里没有 demo 清单")
+        raise SystemExit(f"scene_index.json 里没有 {book} 的 demo 清单")
 
     voice_texts = [s["text"] for s in steps if s["kind"] == "voice"]
     parsed = _voice_parse(voice_texts)
     voice_iter = iter(parsed)
 
     from backend.app import book_artifacts
-    artifacts = book_artifacts(BOOK)
+    artifacts = book_artifacts(book)
     art_pages = {p["page_no"]: p for p in artifacts["pages"]}
     from backend.agents.interaction import qa
 
-    fails = []
-    rows = []
+    fails, rows = [], []
     for st in steps:
         no, kind, expect = st["no"], st["kind"], st["expect"]
         ok, detail = False, ""
@@ -129,20 +170,21 @@ def main():
             ok = bool(got and got.get("type") == expect)
             detail = "→ " + (got or {}).get("type", "无")
         elif kind == "scene":
-            page = si.find_scene(BOOK, st["text"])
+            page = si.find_scene(book, st["text"])
             ok = page == expect
             detail = f"→ 第 {page} 页（期望 {expect}）"
         elif kind in ("text", "highlight"):
             word, want = str(expect).split("@")
-            hit = si.lookup_text(BOOK, word)
+            hit = si.lookup_text(book, word)
             page = hit["page"] if hit else None
             injected = any(m["word"] == word
                            for m in art_pages.get(int(want), {}).get("text_marks", []))
             ok = page == int(want) and injected and bool(hit and hit.get("bbox"))
-            detail = f"→ {word} 第 {page} 页 / 注入={injected} / 有框={bool(hit and hit.get('bbox'))}"
+            detail = (f"→ {word} 第 {page} 页 / 注入={injected} / "
+                      f"有框={bool(hit and hit.get('bbox'))}")
         elif kind == "click":
             hid, want = str(expect).split("@")
-            hs = si.hotspots(BOOK, int(want))
+            hs = si.hotspots(book, int(want))
             hit = next((h for h in hs if h.get("id") == hid), None)
             bbox = (hit or {}).get("bbox") or []
             valid = (len(bbox) == 4 and all(0 <= v <= 1 for v in bbox)
@@ -150,13 +192,15 @@ def main():
             ok = bool(hit) and valid and bool((hit or {}).get("info"))
             detail = f"→ 第 {want} 页 {hid} 热点"
         elif kind == "qa":
-            hit = si.demo_answer(BOOK, st["text"])
-            text, evidences = qa.answer(BOOK, st["text"],
-                                        lang=(hit or {}).get("lang", "en"))
+            hit = si.demo_answer(book, st["text"])
+            text, evidences = qa.answer(book, st["text"],
+                                        lang=(hit or {}).get("lang", "en"),
+                                        original=st["text"])
             page = (hit or {}).get("page")
             ok = (page == expect and bool((hit or {}).get("answer"))
                   and (hit or {}).get("answer", "")[:18] in text)
-            detail = f"→ 第 {page} 页 / 答案 {len(text)} 字 / 证据 {[s.page_no for s in evidences]}"
+            detail = (f"→ 第 {page} 页 / 答案 {len(text)} 字 / "
+                      f"证据 {[s.page_no for s in evidences]}")
         else:
             detail = "未知步骤类型"
         if not ok:
@@ -164,31 +208,10 @@ def main():
         rows.append((no, "★" if st.get("required") else " ", kind, st["text"],
                      "PASS" if ok else "FAIL", detail))
 
-    # 静态接线：前端函数定义、mount 回调、后端注入
-    read_src = READ.read_text(encoding="utf-8")
-    js_src = JS.read_text(encoding="utf-8")
-    app_src = (ROOT / "backend" / "app.py").read_text(encoding="utf-8")
-    wiring = [
-        ("read.html 定义 findText/highlightText", "function findText(" in read_src
-         and "function highlightText(" in read_src),
-        ("read.html 定义 paintHotspots/activateHotspot", "function paintHotspots(" in read_src
-         and "function activateHotspot(" in read_src),
-        ("read.html 定义 stopPlayback", "function stopPlayback(" in read_src),
-        ("read.html 挂载 findText/highlightText/stop", all(
-            k in read_src for k in ("findText: (kw)", "highlightText: (kw)",
-                                    "stop: () => stopPlayback()"))),
-        ("voice_control.js 处理新意图", all(
-            k in js_src for k in ('case "find_text":', 'case "highlight":',
-                                  'case "stop":'))),
-        ("book_artifacts 注入 scene_index", "scene_index" in app_src),
-        ("book_artifacts 注入原页尺寸 page_w/page_h", 'rec["page_w"]' in app_src),
-        ("read.html 按原页比例对齐热点/高亮层", "pg.page_w" in read_src),
-        ("qa.answer 接入离线答案", "demo_answer" in
-         (ROOT / "backend" / "agents" / "interaction" / "qa.py").read_text(encoding="utf-8")),
-    ]
-
+    wiring = _wiring()
+    title = si.book(book).get("title", book)
     print("=" * 92)
-    print("《Kung Fu Charlie》50 步演示验收   ★ = 必选项")
+    print(f"《{title}》50 步演示验收  [{book}]   ★ = 必选项")
     print("=" * 92)
     for no, star, kind, text, res, detail in rows:
         print(f"{no:>3} {star} [{kind:<9}] {text[:34]:<34} {res:<4} {detail}")
@@ -198,11 +221,11 @@ def main():
         print(f"  {'PASS' if ok else 'FAIL'}  {name}")
         if not ok:
             fails.append(("-", name, "接线缺失"))
-    if args.http:
+    if with_http:
         print("-" * 92)
         print("运行中服务实测：")
         try:
-            for name, ok in _http_checks():
+            for name, ok in _http_checks(book):
                 print(f"  {'PASS' if ok else 'FAIL'}  {name}")
                 if not ok:
                     fails.append(("-", "HTTP " + name, "接口未返回预期"))
@@ -218,9 +241,26 @@ def main():
           f"（必选失败 {len(req_fail)} 项）")
     for f in fails:
         print("  FAIL", f[0], f[1][:40], f[2])
-    if fails:
+    return fails, len(rows)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--book", default=DEFAULT_BOOK, choices=_books())
+    ap.add_argument("--all", action="store_true", help="验收 scene_index 里全部绘本")
+    ap.add_argument("--http", action="store_true", help="额外实测运行中的后端接口")
+    args = ap.parse_args()
+
+    books = _books() if args.all else [args.book]
+    total_fails, total_rows = 0, 0
+    for book in books:
+        fails, rows = verify(book, args.http)
+        total_fails += len(fails)
+        total_rows += rows
+        print("")
+    if total_fails:
         raise SystemExit(1)
-    print("全部通过 ✔  英文绘本 50 步演示链路可用")
+    print(f"全部通过 ✔  {len(books)} 本绘本 / {total_rows} 个验收步骤")
 
 
 if __name__ == "__main__":

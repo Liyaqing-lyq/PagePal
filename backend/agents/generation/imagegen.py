@@ -193,6 +193,25 @@ _NEG_EXTRA_PERSON = (
     "second child, extra child, extra person, duplicated character, two children, "
     "crowd, group of children, 多出来的人, 多余人物, 两个小孩, 一群孩子"
 )
+# "累得满头大汗"被画成流泪：鼻子两边的汗珠和眼泪在这个画风里几乎同形，
+# 只要提示词里有"哭/难过/累"，模型就会顺手加两道泪。该流汗的页必须显式排除眼泪。
+_NEG_TEARS = (
+    "tears, teardrop, teardrops, crying, weeping, sobbing, tears streaming down, "
+    "wet eyes, sad crying face, 眼泪, 泪珠, 泪痕, 大哭, 哭泣, 哭脸"
+)
+# 数学启蒙页的核心信息是"塔上有几块"。模型数不准，还会在旁边补一堆散积木，
+# 孩子一数就数错。这类页面必须把"只有塔上这些、别处没有积木"写死。
+_NEG_EXTRA_BLOCKS = (
+    "loose blocks on the floor, scattered blocks, pile of blocks beside the tower, "
+    "blocks in the background, extra blocks, more blocks, 地上散落的积木, 旁边一堆积木, "
+    "多余的积木, 背景里的积木"
+)
+# 室内页被画成草地：第 3 页原页是白底四格，模型却把"小孩+积木"补成了户外草地。
+# scene_en 里那句 "no grass" 是正向句，压不住，必须在 negative 里点名。
+_NEG_OUTDOOR = (
+    "grass, meadow, lawn, garden, outdoor scenery, blue sky, clouds, 草地, 草坪, "
+    "户外, 野外, 蓝天, 白云"
+)
 
 
 def _neg_for(plan: Dict, on_page: List[CharacterCard]) -> str:
@@ -207,6 +226,16 @@ def _neg_for(plan: Dict, on_page: List[CharacterCard]) -> str:
         neg = neg + ", " + _NEG_SMILE
     if len(on_page) <= 1:
         neg = neg + ", " + _NEG_EXTRA_PERSON
+    if plan.get("no_tears"):
+        neg = neg + ", " + _NEG_TEARS
+    if str(plan.get("count_layout") or "").lower() == "tower":
+        neg = neg + ", " + _NEG_EXTRA_BLOCKS
+    # 场景是室内（地板/房间），但模型很爱把"小孩+积木"补成户外草地；
+    # 只有场景本身是草地（第 7 页右镜头）时才不追加。
+    scene_l = f"{plan.get('scene_en') or ''} {plan.get('scene_cn') or ''}".lower()
+    if re.search(r"indoor|room|floor|home|室内|地板|房间", scene_l) \
+            and not re.search(r"grass|meadow|indoor.*outdoor|草地|草坪", scene_l):
+        neg = neg + ", " + _NEG_OUTDOOR
     return neg
 
 
@@ -335,14 +364,56 @@ def _ref_prompt(page: PageData, plan: Dict, on_page: List[CharacterCard],
             # 原文是"一块、两块……搭高高"，积木必须一层层往上叠。
             # 旧文案写 "separated and clearly countable"，模型就摆成一长排/
             # 多米诺骨牌，正是用户反复指出的问题。
-            parts.append(f"Exactly {int(count)} {item_en} are stacked upright one on top "
+            #
+            # 只写"exactly N"模型数不准（第 2 页要 5 块画了 9 块）。这里把数字
+            # 拼成英文单词再数一遍，并明确"除了塔上这些，房间里没有别的积木"，
+            # 让画面里的可数对象唯一——这本是数学启蒙书，数错等于教错。
+            words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
+                     6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+            n = int(count)
+            word = words.get(n, str(n))
+            parts.append(f"Exactly {n} ({word}) {item_en} are stacked upright one on top "
                          f"of another into ONE tall vertical tower, rising upward like a "
                          f"castle wall, each layer clearly countable from bottom to top. "
-                         f"They are NOT laid out in a long horizontal row or a line of "
-                         f"dominoes.")
+                         f"Count the layers before finishing: {word} layers, no more and "
+                         f"no fewer. These {word} blocks are the ONLY blocks in the "
+                         f"picture — there are no loose or scattered blocks on the floor, "
+                         f"no blocks in the background, nothing else to count. They are "
+                         f"NOT laid out in a long horizontal row or a line of dominoes.")
+            # 只写数字模型会"多叠两块"（要 5 块画成 7 块）。用高度做第二重锚点：
+            # 5 块大约到胸口，9 块才过人头，两者不能画成同一座塔。
+            if n <= 5:
+                parts.append("The tower is SHORT: its top reaches only the child's chest, "
+                             "clearly below the child's shoulders. If the tower looks tall, "
+                             "there are too many blocks — remove blocks until only "
+                             f"{word} remain.")
+            else:
+                parts.append("The tower is TALL: its top rises just above the child's head, "
+                             "and it is built of exactly the number of layers counted above.")
         else:
             parts.append(f"Exactly {int(count)} {item_en} are visible in the scene, "
                          f"separated and clearly countable.")
+
+    if count and item and str(plan.get("count_layout") or "").strip().lower() == "scatter":
+        # 第 5 页："积木城堡一倒，积木满地跑。一块、两块……八块"。
+        # 这是**倒塌散落**的计数页：塔已经倒了，地上必须正好可数。
+        # 旧文案只写 "separated and clearly countable"，模型画了一地二十几块，
+        # 孩子数不出"八块"，数学引导就废了。
+        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
+                 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+        n = int(count)
+        word = words.get(n, str(n))
+        parts.append(f"The tower has just collapsed and NOTHING is left standing — no arch, "
+                     f"no bridge, no half-built wall. Exactly {n} ({word}) plain rectangular "
+                     f"{item_en} lie flat on the wooden floor, spread out in a wide arc "
+                     f"across the lower half of the picture, each one separated by a clear "
+                     f"gap of bare floor so a child can point at them one by one from left "
+                     f"to right. Count them before finishing: {word} blocks, no more and no "
+                     f"fewer. Every block is a simple solid cube or brick — no arch-shaped "
+                     f"blocks, no blocks with window or door holes, no letter-shaped blocks, "
+                     f"no blocks in the air, no blocks in the background. These {word} are "
+                     f"the ONLY blocks in the picture. Do not pile them up or let them "
+                     f"overlap; an uncountable heap is wrong.")
 
     emo = (plan.get("emotion_en") or plan.get("emotion_show_cn") or "").strip()
     if emo:
@@ -362,6 +433,12 @@ def _ref_prompt(page: PageData, plan: Dict, on_page: List[CharacterCard],
             parts.append("This expression overrides the reference image: paint the eyebrows, "
                          "eyes and mouth exactly as described above, even if the reference "
                          "face shows a different expression. No smile unless it is asked for.")
+        if plan.get("no_tears"):
+            # "累得满头大汗"的页被画成流泪：汗珠和眼泪在这类画风里几乎同形，
+            # 只要情绪词里有难过/累，模型就会加两道泪。这里写明"脸上是干的"。
+            parts.append("Her face is dry: only small sweat drops on the forehead and "
+                         "cheeks. There are NO tears in her eyes, no tear streaks on her "
+                         "face, and she is not crying.")
 
     if count or action:
         parts.append("Every prop mentioned in the action above must be clearly visible "

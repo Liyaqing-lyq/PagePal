@@ -27,8 +27,7 @@ EMOTION_PROMPT = {
 EMOTION_SPEED = {"excited": 1.08, "happy": 1.05, "sad": 0.92, "gentle": 0.96}
 
 # 片段之间的"呼吸"：无缝拼接会让每句尾音被下一句吞掉，听感像"话没说完"。
-SEG_GAP = 0.30      # 旁白小段之间
-LINE_GAP = 0.45     # 台词之后（角色说话要留停顿，孩子才跟得上）
+SEG_GAP = 0.30      # 旁白小段之间（台词功能已删除，不再有 LINE_GAP）
 SFX_SECONDS = 1.2   # 音效别太长，插在句子中间会打断朗读节奏
 
 
@@ -189,55 +188,28 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
     """生成一页的完整音轨 wav，返回路径。片段文件按顺序落到 audio/ 目录。"""
     audio_dir = out_dir / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
-    # 不再逐页 unlink 旧片段：seg_*/line_* 本来就按 idx 覆盖写，残留的孤儿
+    # 不再逐页 unlink 旧片段：seg_* 本来就按 idx 覆盖写，残留的孤儿
     # 文件不会被本次 _plan_track 引用。整本 27 页累计删到 50 个会触发平台的
     # safe-delete 批量删除保护，直接把生成进程杀在第 7 页（已踩过两次）。
     voice_map = dict(DEFAULT_VOICE_MAP)
     if narrator_voice:
         voice_map["narrator"] = narrator_voice
 
-    # 台词与旁白分工：复述旁白的台词顶替原句、留在原位，别把一句念两遍
-    # （用户反馈的"第一页说的东西不对"就是旁白+台词把同一句说了两次，顺序还反了）。
-    seq = _plan_track(shot.get("narration", ""), shot.get("lines", []))
+    # 配音严格依据原文（用户 2026-11-24 决定）：**系统不再编写人物对话**。
+    # 音轨只由「原文旁白 + 音效」两类片段组成，line 这一档已整体删除，
+    # 即使旧 shot_plan 里还留着 lines 字段也不会被读出来。
+    seq = _plan_track(shot.get("narration", ""))
     clips = []          # [(wav, 后面要留的静音秒数)]
     for idx, (kind, payload) in enumerate(seq):
-        if kind == "line":
-            clip = _render_line(payload, idx, audio_dir, narrator_voice=narrator_voice)
-            gap = LINE_GAP
-        else:
-            is_sfx = kind == "sfx"
-            clip = _render_narration(payload, is_sfx, idx, audio_dir,
-                                     narrator_voice=narrator_voice)
-            gap = 0.05 if is_sfx else SEG_GAP
+        is_sfx = kind == "sfx"
+        clip = _render_narration(payload, is_sfx, idx, audio_dir,
+                                 narrator_voice=narrator_voice)
+        gap = 0.05 if is_sfx else SEG_GAP
         if clip:
             clips.append((clip, gap))
 
     merged = _concat_wavs(clips, audio_dir / f"p{shot.get('page_no', 0):03d}.wav")
     return merged
-
-
-def _render_line(line: Dict, idx: int, audio_dir: Path,
-                 narrator_voice: Optional[str] = None):
-    """一句角色台词 -> wav。合成失败返回 None（不占位，免得插一段静音）。"""
-    role = line.get("role", "narrator")
-    spoken_text = line.get("text", "")
-    out = audio_dir / f"line_{idx:02d}.wav"
-    if _is_english(spoken_text):
-        # 云端是中文 CosyVoice，英文台词交给它读会逐个字母念/串味；
-        # 英文绘本的角色台词直接走 edge-tts 英文音色。
-        if _edge_tts(spoken_text, out, _edge_voice(role, spoken_text)):
-            return _tail_fade(out)
-        return None
-    if _tts_ready():
-        emotion_key = line.get("emotion", "")
-        if _cloud_tts(_emotion_text(spoken_text, emotion_key), out, role,
-                      emotion=emotion_key,
-                      speed=_speed_for(emotion_key),
-                      narrator_voice=narrator_voice):
-            return _tail_fade(out)
-    if _edge_tts(spoken_text, out, _edge_voice(role, spoken_text)):
-        return _tail_fade(out)
-    return None
 
 
 _CLAUSE = re.compile(r"[^。！？；!?，,、]+[。！？；!?，,、]?")
@@ -264,65 +236,20 @@ def _zh_len(s: str) -> int:
     return len(re.findall(r"[\u4e00-\u9fff]", s or ""))
 
 
-def _gram_overlap(base: str, line: str) -> float:
-    """line 的中文 2-gram 有多少出现在 base 里（短句比 difflib 更稳）。"""
-    grams = [line[i:i + 2] for i in range(len(line) - 1)]
-    grams = [g for g in grams if re.fullmatch(r"[\u4e00-\u9fff]{2}", g)]
-    if not grams:
-        return 0.0
-    return sum(1 for g in grams if g in base) / len(grams)
+def _plan_track(narration: str) -> list:
+    """排出这一页的音轨顺序：[(kind, payload)]，kind ∈ {narr, sfx}。
 
-
-def _rebuild(parts, dropped) -> str:
-    """按 dropped={(段号,句号)} 从旁白里摘掉分句，<SFX> 原样保留。"""
-    out = []
-    for pi, (t, is_sfx) in enumerate(parts):
-        if is_sfx:
-            out.append(f"<SFX>{t}</SFX>")
-            continue
-        cs = _clauses(t)
-        out.append("".join(c for ci, c in enumerate(cs) if (pi, ci) not in dropped))
-    return "".join(out)
-
-
-def _plan_track(narration: str, lines) -> list:
-    """排出这一页的音轨顺序：[(kind, payload)]，kind ∈ {narr, sfx, line}。
-
-    台词如果复述了旁白的某一句，就用台词**顶替那一句**（角色亲口说，比旁白
-    再念一遍自然），并保持它在旁白中的原始位置——否则"先念旁白再念台词"
-    会把剧情顺序讲反，听起来就是"说的东西不对"。
+    **人物对话功能已整体删除**（用户 2026-11-24："完全依据原文生成配音就好了，
+    不要自己编人物对话了"）。过去这里会把 LLM 自编的 line 顶替掉旁白分句，
+    结果第 8 页生日页混进了第 7 页的"看小虫子"，属于串页。现在只把原文
+    旁白按标点切句，<SFX> 音效原样保留，绝不再引入任何非原文内容。
     """
-    parts = _split_sfx(narration or "")
-    slots = [(pi, ci, c) for pi, (t, is_sfx) in enumerate(parts) if not is_sfx
-             for ci, c in enumerate(_clauses(t))]
-    taken, rest = {}, []
-    for line in lines or []:
-        text = speakable(line.get("text", ""))
-        if not is_speakable(text):
-            continue
-        best, bidx = 0.0, None
-        for s in slots:
-            if s[:2] in taken:
-                continue
-            r = _gram_overlap(s[2], text)
-            if r > best:
-                best, bidx = r, s[:2]
-        item = {**line, "text": text}
-        if bidx and best >= 0.5:
-            taken[bidx] = item
-            print(f"[voice] 台词顶替旁白：{text}")
-        else:
-            rest.append(item)
-
     seq = []
-    for pi, (t, is_sfx) in enumerate(parts):
+    for t, is_sfx in _split_sfx(narration or ""):
         if is_sfx:
             seq.append(("sfx", t))
-            continue
-        for ci, c in enumerate(_clauses(t)):
-            hit = taken.get((pi, ci))
-            seq.append(("line", hit) if hit else ("narr", c))
-    seq += [("line", l) for l in rest]
+        else:
+            seq.extend(("narr", c) for c in _clauses(t))
     return _compact(seq)
 
 

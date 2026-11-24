@@ -33,12 +33,22 @@ def dur(p: Path) -> float:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--book", required=True)
-    ap.add_argument("--pages", required=True, help="逗号分隔，如 11 或 2,5,11")
+    ap.add_argument("--pages", default="", help="逗号分隔，如 11 或 2,5,11；留空=全部")
     ap.add_argument("--dry-run", action="store_true", help="只打印将要朗读的文本")
     args = ap.parse_args()
 
     book = config.OUTPUT_DIR / args.book
     pages = [int(x) for x in args.pages.replace("，", ",").split(",") if x.strip().isdigit()]
+    narr = {}
+    np = book / "narration.json"
+    if np.exists():
+        try:
+            narr = json.loads(np.read_text(encoding="utf-8"))
+        except Exception as e:
+            print(f"narration.json 解析失败：{e}")
+    if not pages:
+        pages = sorted(int(p.stem.split("_")[-1])
+                       for p in (book / "structured").glob("page_*.json"))
 
     for no in pages:
         pj = book / "structured" / f"page_{no:03d}.json"
@@ -46,12 +56,20 @@ def main():
             print(f"第{no}页缺结构化数据，跳过")
             continue
         d = json.loads(pj.read_text(encoding="utf-8"))
-        text = clean_ocr(d.get("ocr_text") or "", d.get("ocr_blocks") or [])
-        text = speakable(text)
+        # 旁白优先用人工核定的 narration.json：OCR 结果里数字和句子常被插图
+        # 打乱（第 2 页会念成"三块、小满、花花只好在家里玩"），而这本书是
+        # 数学启蒙，数字念错等于教错。
+        manual = (narr or {}).get(str(no), "").strip()
+        if manual:
+            text = speakable(manual)
+            src = "narration.json"
+        else:
+            text = speakable(clean_ocr(d.get("ocr_text") or "", d.get("ocr_blocks") or []))
+            src = "OCR"
         if not text:
             print(f"第{no}页清洗后为空，跳过")
             continue
-        print(f"--- 第{no}页将朗读 ---\n{text}")
+        print(f"--- 第{no}页将朗读（{src}）---\n{text}")
         if args.dry_run:
             continue
 

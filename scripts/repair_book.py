@@ -190,15 +190,17 @@ def main():
         info = meta["meta"].get(page_no, {})
         event = (meta["events"].get(page_no)
                  or info.get("narrative_event") or info.get("vlm_description") or "")
-        lines = [{"text": s.strip()}
-                 for s in (info.get("ocr_text") or "").splitlines() if s.strip()][:8]
+        # 配音只念原书正文，不写系统自编的人物对话（用户 2026-11-24）。
+        # 旧逻辑把 OCR 每一行都当一条"角色台词"塞进 lines，结果同一句原文
+        # 被念两遍；narration 也不再用 LLM 概括的 event。
+        page_text = (info.get("ocr_text") or event or "").strip()
         page_obj = SimpleNamespace(
             page_no=page_no, image_path=str(clean),
             vlm_description=info.get("vlm_description") or "",
             characters=info.get("characters") or [],
         )
         shots.append((page_obj,
-                      {"duration_s": dur, "narration": event, "lines": lines},
+                      {"duration_s": dur, "narration": page_text, "lines": []},
                       clip, audio))
         print(f"  第{page_no}页：{dur:.2f}s 完成（{clean.name}）")
 

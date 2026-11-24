@@ -50,6 +50,26 @@ def _prompt(shot: Dict) -> str:
     # 用户反馈过"搭积木的动作没体现，只是把顶层积木拿起来又放下""打喷嚏没体现"，
     # 根因是提示词只写了"角色自然地走动、伸手、微笑"这类泛化描述。
     motion = (shot.get("motion_en") or "").strip()
+    # 这一格里到底有几个人：i2v 会"补全"它以为缺失的角色。第 8 页画面只有
+    # 背对镜头的花花，模型却把她转过来、又添了一个小满，故事逻辑直接崩掉。
+    n_people = int(shot.get("on_screen_count") or len(shot.get("on_screen") or []) or 0)
+    only_one = " There is exactly ONE child in this shot; do not add a second child." \
+        if n_people == 1 else ""
+    strict = bool(shot.get("strict_frame"))
+    # 数学启蒙页恢复动画后，最大的风险是 i2v 顺手把 9 块重排成 10 块、
+    # 把室内换成草地。数字锁单独成段，比夹在"保持首帧"里更压得住模型。
+    count_lock = ""
+    if shot.get("count_lock"):
+        n = shot.get("count")
+        if n:
+            count_lock = (f" There are exactly {int(n)} blocks in the first frame. Keep "
+                          "the exact same number of blocks, the same colours in the same "
+                          "order, and the same height and shape of the tower for the whole "
+                          "shot: never add, remove, merge, split or move any block. ")
+        else:
+            count_lock = (" Keep every block and prop exactly where it is: do not add, "
+                          "remove or rearrange any block. ")
+        count_lock += "Stay in the same indoor room, with the same background. "
     if redraw:
         # 注意：**不能把中文剧情原文塞进 prompt**。实测 i2v 会把那句中文当成字幕
         # 直接"写"进画面（第 7 页末段冒出白底黑字"也想和花花一起玩"），
@@ -68,6 +88,14 @@ def _prompt(shot: Dict) -> str:
             beat = ("the characters stay in their current poses and only breathe, blink "
                     "and make tiny hand or head movements")
             tail = "Very subtle motion only; do not invent new actions or new props."
+        if strict:
+            # 构图本身就是剧情（背对窗户的孤独、面对面吵架、单人搭积木），
+            # 让 i2v 自由发挥只会把故事改掉。这类镜头只允许"活着"，不允许重排。
+            beat = ("the character keeps exactly the same pose and stays where they are, "
+                    "only breathing, blinking and making tiny natural movements")
+            tail = ("Camera stays locked, no push-in, no reframing. Do not turn the "
+                    "character around, do not change which way they face, do not add or "
+                    "remove anyone.")
         return ("Animate this children's picture-book illustration into a gentle "
                 "animated scene. Keep exactly the same characters (same faces, "
                 "hairstyles, clothing colors), the same watercolor art style, the same "
@@ -78,7 +106,14 @@ def _prompt(shot: Dict) -> str:
                 "Keep every character's face exactly as drawn in the first frame: same "
                 "eyebrows, same eyes, same mouth shape and same mouth corners. The "
                 "expression must stay unchanged for the whole shot. "
+                # 朝向也必须锁：第 8 页原画是背对镜头站在窗边，模型一"转头"就
+                # 变成面对观众，孤独感没了，还会顺手补一个人物陪她。
+                "Keep the same camera angle and the same body orientation as the first "
+                "frame: do not spin the character around to face the camera, do not "
+                "change their pose or their position in the room."
+                f"{only_one} "
                 f"One clear continuous action: {beat}. {tail} "
+                f"{count_lock}"
                 "No on-screen graphics or captions.")
     return ("Keep this exact children's book illustration unchanged and fully in frame, "
             "with all four corners visible. Only very subtle natural motion: characters "
@@ -123,6 +158,14 @@ def generate_batch(items: List[Tuple], out_dir: Path,
         for page, shot, keyframe in items:
             if getattr(gen, "fatal_error", None):
                 break  # 账号级不可用：再逐页重试只是白等
+            if shot.get("no_i2v"):
+                # 数学启蒙页（"三块、四块、五块"）的核心信息是可数数量。
+                # 实测 i2v 会重排画面：9 块画成 10 块、皱眉改成笑、室内换成草地，
+                # 提示词写"保持首帧"也压不住。这类页直接走本地缓慢推拉，
+                # 画面 100% 等于已核对过的关键帧，数字绝不会错。
+                log(f"[videogen] {clip_key(page)} 标记 no_i2v：跳过图生视频，"
+                    f"改用关键帧推拉（保数字准确）")
+                continue
             b64 = _encode(keyframe)
             if not b64:
                 continue

@@ -8,21 +8,22 @@ from backend.schemas import PageData, CharacterCard, StoryBible
 
 _SHOT_SYSTEM = (
     "你是绘本动画分镜师。给你一页绘本的结构化内容和故事圣经，"
-    "输出一页动画分镜 JSON。台词要口语化、适合幼儿；"
-    "音效用 <SFX>标签</SFX> 形式内嵌在旁白/台词文本中。"
-    "【时长硬约束】一页画面只有 5 秒，旁白必须控制在 40~50 字（约 12 秒读完），"
-    "只能写本页最核心的一句话情节，禁止复述整页原文、禁止写总结性套话。"
-    "【旁白与台词分工】旁白负责讲画面里发生的事；台词只写角色真正开口说的话"
-    "（呼唤、对话、感叹、回答），严禁把旁白原句改写成台词——同一句话说两遍"
-    "会让孩子以为读错了。一页台词 0~2 句，每句不超过 15 字。"
-    "【音效】<SFX> 只放在句子与句子之间（或句末），不要插在一句话中间打断朗读；"
-    "一页最多 1 个音效。"
+    "输出一页动画分镜 JSON。\n"
+    "【配音硬约束】只念原书正文，禁止创作：narration 必须逐字取自本页原文，"
+    "不得改写、扩写、概括、总结，也不得添加原文没有的句子。"
+    "lines（角色台词）恒为空数组——系统不再自行编写人物对话。\n"
+    "实测教训：让模型'编一句角色开口说的话'会生成原书根本没有的台词"
+    "（第 8 页生日场景冒出'看小虫子'、第 2 页冒出'别倒哦'），"
+    "孩子会以为画面里真有那些事，故事逻辑直接崩掉。用户 2026-11-24 决定："
+    "这个功能不是必须的，整条链路删掉，配音完全依据原文。\n"
+    "【画面规划】event/camera/recycles 仍由你给出，用于分镜与运镜，不进入配音。"
+    "音效用 <SFX>标签</SFX> 形式内嵌在旁白文本中，一页最多 1 个，放在句末。"
 )
 
 SHOT_SCHEMA = """{
   "event": "本页动画推进的事件",
-  "narration": "旁白文本，40~50 字（音效放在句末：<SFX>风声</SFX>）",
-  "lines": [{"role": "角色名或narrator", "text": "角色开口说的话，每句不超过 15 字，不得复述旁白", "emotion": "happy|sad|gentle|excited"}],
+  "narration": "本页原文（逐字照抄，不得改写或添加）",
+  "lines": [],
   "camera": "推|拉|摇|移|静",
   "duration_s": 6,
   "recycles": ["回收的伏笔fid，可为空"]
@@ -71,11 +72,22 @@ def make_shot(page: PageData, bible: StoryBible,
         shot = {
             "event": page.narrative_event or page.vlm_description,
             "narration": page.ocr_text or page.vlm_description,
-            "lines": [], "camera": "静", "duration_s": 6, "recycles": [],
+            "camera": "静", "duration_s": 6, "recycles": [],
         }
     shot.setdefault("page_no", page.page_no)
-    shot["narration"] = _fit_narration(shot.get("narration", ""), page, lang=lang)
-    shot["lines"] = _fit_lines(shot.get("lines", []), lang=lang)
+
+    # 配音严格依据原文（用户 2026-11-24）：LLM 写出来的 narration 和 lines
+    # 一律丢弃，只保留 event/camera/recycles 这类画面规划字段。
+    # - narration = 本页 OCR 正文清洗后的可朗读文本，不改写、不概括、不扩写；
+    # - lines 恒空：不再有系统自编的人物对话，voice.py 的台词顶替逻辑自然不触发。
+    # 若某本书需要人工核定语序，在 output/<book>/narration.json 里逐页写死
+    # （scripts/fix_audio.py 优先读它），同样不允许凭空加台词。
+    from backend.services.text_clean import clean_ocr, speakable
+    raw = str(getattr(page, "ocr_text", "") or "")
+    blocks = list(getattr(page, "ocr_blocks", None) or [])
+    text = speakable(clean_ocr(raw, blocks))
+    shot["narration"] = text or raw.strip()
+    shot["lines"] = []
     return shot
 
 

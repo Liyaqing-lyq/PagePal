@@ -299,6 +299,13 @@ def expand(items: List[dict], book_dir: Path, shot_plan: Dict,
             vp = vplans.get(str(no)) or {}
             if not (sh2.get("motion_en") or "").strip():
                 sh2["motion_en"] = str(vp.get("motion_en") or "").strip()
+            # 画面里的人是谁、一共几个人、要不要严格锁死构图：i2v 只知道"动起来"，
+            # 不知道故事里有几个人。第 8 页因此把背对镜头的花花画成转身，还补了
+            # 一个凭空出现的孩子。这些约束必须跟着镜头一起传下去。
+            for k in ("on_screen", "on_screen_count", "strict_frame", "no_i2v",
+                      "count", "count_item", "count_layout", "count_lock"):
+                if vp.get(k) not in (None, "", []):
+                    sh2[k] = vp[k]
             out.append({"page": p2, "shot": sh2, "audio": Path(audio),
                         "dur": dur, "clip_key": f"p{no:03d}", "plan": None,
                         "ref_side": None, "ref_box": None,

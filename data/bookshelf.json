@@ -90,16 +90,16 @@
       "pages": 11,
       "created_at": "2026-11-23 21:32:38",
       "out_dir": "C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\book_e317cdf3_redraw",
-      "updated_at": "2026-11-24 12:47:00",
+      "updated_at": "2026-11-24 13:58:00",
       "animation": {
         "mode": "ref_redraw + i2v",
         "shots": 14,
-        "version": "v1",
+        "version": "v2",
         "picks": "output/book_e317cdf3_redraw/picks.json",
         "final_video": "output/book_e317cdf3_redraw/final.mp4",
-        "note": "第7页拆两镜头，两位女孩均为孤独悲伤表情"
+        "note": "积木改为纵向叠塔；负面情绪页统一压制微笑（p3/p5/p6）；p2/p3/p12 重做"
       },
-      "final_video_size_mb": 47.0
+      "final_video_size_mb": 43.8
     }
   ]
 }

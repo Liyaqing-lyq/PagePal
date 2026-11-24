@@ -55,14 +55,31 @@ def _prompt(shot: Dict) -> str:
         # 直接"写"进画面（第 7 页末段冒出白底黑字"也想和花花一起玩"），
         # 而 "No text / No captions" 这类否定句对它无效，反而诱发文字。
         # 这里只给英文的视觉动作描述，不含任何成句的中文。
-        beat = motion or ("the children move naturally, sitting down, standing up, "
-                          "reaching out, turning their heads, smiling")
+        #
+        # 原来没有 motion 时兜底写 "…turning their heads, smiling"，后果很严重：
+        # 整本 11 个单页镜头都没带 motion，于是全部吃这句兜底，哭脸、怒脸、
+        # 委屈脸在视频阶段被统一改回微笑（用户反馈"该悲伤的都被画成微笑"）。
+        # 兜底必须是"几乎不动"，而不是"微笑"。
+        if motion:
+            beat = motion
+            tail = ("Natural weight and timing, small secondary motion in clothes and "
+                    "hair, slow soft camera push-in.")
+        else:
+            beat = ("the characters stay in their current poses and only breathe, blink "
+                    "and make tiny hand or head movements")
+            tail = "Very subtle motion only; do not invent new actions or new props."
         return ("Animate this children's picture-book illustration into a gentle "
                 "animated scene. Keep exactly the same characters (same faces, "
-                "hairstyles, clothing colors), the same watercolor art style and the "
-                f"same background. One clear continuous action: {beat}. "
-                "Natural weight and timing, small secondary motion in clothes and "
-                "hair, slow soft camera push-in. No on-screen graphics or captions.")
+                "hairstyles, clothing colors), the same watercolor art style, the same "
+                "background, the same framing, and the same number of people, animals "
+                "and props as the first frame. Do not add or remove any character. "
+                # 表情是逐帧最容易被"美化"的地方：只要求"保持一致"，不写 smile 这个词，
+                # 避免否定句反而把微笑带进画面。
+                "Keep every character's face exactly as drawn in the first frame: same "
+                "eyebrows, same eyes, same mouth shape and same mouth corners. The "
+                "expression must stay unchanged for the whole shot. "
+                f"One clear continuous action: {beat}. {tail} "
+                "No on-screen graphics or captions.")
     return ("Keep this exact children's book illustration unchanged and fully in frame, "
             "with all four corners visible. Only very subtle natural motion: characters "
             "blink, breathe and smile slightly; soft light shimmer. Keep every printed "

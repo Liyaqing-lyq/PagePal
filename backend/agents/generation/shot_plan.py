@@ -284,6 +284,10 @@ def expand(items: List[dict], book_dir: Path, shot_plan: Dict,
     非 None 时是本镜头的单场景规划（方案 3 的拆分页）。
     """
     out: List[dict] = []
+    # 未拆分的页也要把 visual_plan 里的 motion_en 带进镜头：i2v 的提示词靠它
+    # 描述这一页到底怎么动。漏传时 videogen 会退回"自然走动、微笑"的兜底，
+    # 于是哭脸/怒脸在视频阶段被改成笑脸，人物数量也会被模型重排。
+    vplans = load_plans(book_dir)
     for it in items:
         page, shot, audio, dur = it["page"], it["shot"], it["audio"], it["dur"]
         no = int(getattr(page, "page_no", 0))
@@ -291,7 +295,11 @@ def expand(items: List[dict], book_dir: Path, shot_plan: Dict,
         if not entry or not entry.get("shots"):
             p2 = copy(page)
             p2.clip_key = f"p{no:03d}"
-            out.append({"page": p2, "shot": dict(shot), "audio": Path(audio),
+            sh2 = dict(shot)
+            vp = vplans.get(str(no)) or {}
+            if not (sh2.get("motion_en") or "").strip():
+                sh2["motion_en"] = str(vp.get("motion_en") or "").strip()
+            out.append({"page": p2, "shot": sh2, "audio": Path(audio),
                         "dur": dur, "clip_key": f"p{no:03d}", "plan": None,
                         "ref_side": None, "ref_box": None,
                         "label": f"第{no}页", "source_page_no": no})

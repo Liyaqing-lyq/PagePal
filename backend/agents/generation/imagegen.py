@@ -180,6 +180,35 @@ _REDRAW_NEGATIVE = (
     "flat cel shading, plastic texture, 数字绘画, 扁平色块, 矢量风, 三维渲染"
 )
 
+# 该悲伤/生气/委屈的页，模型仍会画成微笑——参考图里的人物是笑着的，
+# 编辑模型的"保持人物一致"会把笑容一起继承。正向描述"嘴角向下"经常压不住，
+# 必须同时在 negative 里排除笑容本身（只在负面情绪的页追加，不能全局加）。
+_NEG_SMILE = (
+    "smiling, smile, grin, grinning, laughing, open laughing mouth, teeth showing, "
+    "happy cheerful face, sparkling happy eyes, 微笑, 笑容, 大笑, 露齿笑, 开心表情"
+)
+# 单人镜头里多出一个人：多格版式页（第 3 页原页是四格同一个人）最容易被
+# 模型当成"四个不同的小孩"，生成出两三个人并排。
+_NEG_EXTRA_PERSON = (
+    "second child, extra child, extra person, duplicated character, two children, "
+    "crowd, group of children, 多出来的人, 多余人物, 两个小孩, 一群孩子"
+)
+
+
+def _neg_for(plan: Dict, on_page: List[CharacterCard]) -> str:
+    """按这一页的具体情况拼 negative_prompt。"""
+    neg = _REDRAW_NEGATIVE
+    emo = f"{plan.get('emotion_en') or ''} {plan.get('emotion_show_cn') or ''}".lower()
+    sad = any(w in emo for w in ("sad", "cry", "crying", "tear", "sob", "angry",
+                                 "anger", "frown", "upset", "worried", "glare",
+                                 "sulk", "strained", "startled", "surprised",
+                                 "难过", "伤心", "生气", "哭", "委屈", "皱眉", "惊"))
+    if plan.get("no_smile") or sad:
+        neg = neg + ", " + _NEG_SMILE
+    if len(on_page) <= 1:
+        neg = neg + ", " + _NEG_EXTRA_PERSON
+    return neg
+
 
 def _gender_cn(card: CharacterCard) -> str:
     """从角色卡推断中文性别称呼，写进提示词里。
@@ -302,12 +331,31 @@ def _ref_prompt(page: PageData, plan: Dict, on_page: List[CharacterCard],
     item = (plan.get("count_item") or "").strip()
     if count and item:
         item_en = _ITEM_EN.get(item, item)
-        parts.append(f"Exactly {int(count)} {item_en} are visible in the scene, "
-                     f"separated and clearly countable.")
+        if str(plan.get("count_layout") or "").strip().lower() == "tower":
+            # 原文是"一块、两块……搭高高"，积木必须一层层往上叠。
+            # 旧文案写 "separated and clearly countable"，模型就摆成一长排/
+            # 多米诺骨牌，正是用户反复指出的问题。
+            parts.append(f"Exactly {int(count)} {item_en} are stacked upright one on top "
+                         f"of another into ONE tall vertical tower, rising upward like a "
+                         f"castle wall, each layer clearly countable from bottom to top. "
+                         f"They are NOT laid out in a long horizontal row or a line of "
+                         f"dominoes.")
+        else:
+            parts.append(f"Exactly {int(count)} {item_en} are visible in the scene, "
+                         f"separated and clearly countable.")
 
     emo = (plan.get("emotion_en") or plan.get("emotion_show_cn") or "").strip()
     if emo:
         parts.append(f"The face and body language must clearly show: {emo}.")
+        if plan.get("no_smile"):
+            # 参考图（原页）里孩子几乎都在笑，只写"嘴角向下"压不住笑容。
+            # 这里必须点明「参考图的表情偏开心，要按文字重画」。
+            parts.append("This is NOT a smiling scene. Repaint the face: mouth closed "
+                         "and turned down, or open only for crying or shouting, never "
+                         "for a smile; eyes do not curve into happy crescents; no teeth, "
+                         "no grin. The expression in the reference image is happier than "
+                         "this scene needs, so it must be repainted to match the "
+                         "description above.")
         if plan.get("expression_override"):
             # 参考图和目标情绪冲突时（p007：原页难过、旧文案写成开心），
             # 必须明确告诉编辑模型"表情以文字为准"，否则它会优先保留参考图的脸。
@@ -746,15 +794,15 @@ def generate(page: PageData, shot: Dict, cards: List[CharacterCard],
         if mode == "ref":
             params["edit_image_b64"] = init_b64
             params["raw_prompt"] = _ref_prompt(page, plan, on_page, bible, issues)
-            params["negative_prompt"] = _REDRAW_NEGATIVE
+            params["negative_prompt"] = _neg_for(plan, on_page)
             params["image_size"] = "1280x720"
         elif mode == "img2img":
             params["raw_prompt"] = _img2img_prompt(page, plan, on_page, bible)
-            params["negative_prompt"] = _REDRAW_NEGATIVE
+            params["negative_prompt"] = _neg_for(plan, on_page)
             params["image_size"] = "1280x720"
         elif mode == "redraw":
             params["raw_prompt"] = _redraw_prompt(page, shot, on_page, palette)
-            params["negative_prompt"] = _REDRAW_NEGATIVE
+            params["negative_prompt"] = _neg_for(plan, on_page)
             # 成片是 1280x720。出方图再塞进 16:9 画布，两侧只能靠模糊背景填，
             # 画面主体缩成中间一条，很难看。
             params["image_size"] = "1280x720"
@@ -869,7 +917,7 @@ def _t2i_fallback(gen, page: PageData, plan: Dict, on_page: List[CharacterCard],
         try:
             res = gen.call({
                 "raw_prompt": prompt,
-                "negative_prompt": _REDRAW_NEGATIVE,
+                "negative_prompt": _neg_for(plan, on_page),
                 "image_size": "1280x720",
                 "palette_hint": "",
                 "style_prompt": style,
@@ -977,7 +1025,7 @@ def _generate_split(gen, page: PageData, plan: Dict, on_page: List[CharacterCard
         prompt = _ref_prompt(page, sub_plan, chars, bible)
         prompt += " This is one half of a two-panel spread; fill the frame with this one scene."
         res = gen.call({"edit_image_b64": _encode(str(ref)), "raw_prompt": prompt,
-                        "negative_prompt": _REDRAW_NEGATIVE, "image_size": "1280x720",
+                        "negative_prompt": _neg_for(sub_plan, chars), "image_size": "1280x720",
                         "session_dir": str(page_dir), "paragraph_index": page.page_no})
         if not res.get("success"):
             return None

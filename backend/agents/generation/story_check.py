@@ -260,11 +260,15 @@ _IMG_PROMPT = """你是儿童绘本的**故事逻辑审校员**。不要评价�
  "expression": "只能填 smile / sad / angry / crying / strained / neutral 之一",
  "tears": 脸上是否有眼泪（true/false）,
  "count_seen": 需要清点的道具实际数量（画面里**所有**该道具都算，包括散落在地上的；没有该道具就填 -1）,
+ "extra_limbs": 画面里**任何**一个小孩是否多出第三只手/第三条胳膊/多余的肢体，或出现脱离身体的手（true/false）,
+ "limb_issue": "若 extra_limbs 为 true，用一句话说明哪个孩子多画了什么；否则填空字符串",
  "has_text": 画面里有没有成句文字/对话气泡/标签（右下角半透明水印不算）,
  "issues": ["用一句中文说明最明显的问题，最多两条"]
 }}
 判断要求：
 - people 和 animals 分开数，不要把小狗算成小孩，也不要把小孩算成动物。
+- extra_limbs 要逐个小孩数手：正常每人正好两只手、两条胳膊。多出一只手、
+  多一条胳膊、一只手悬空不连在身上，都填 true。看不清就填 false。
 - expression 必须按你**实际看到**的眉毛、眼睛、嘴角填，不要按故事情节猜。
 - 嘴角上扬、眼睛弯成月牙 = smile；嘴角向下、眉尾下垂 = sad；
   张嘴大哭并有泪 = crying；瞪眼皱眉咬牙 = angry；闭眼/皱眉/流汗但无泪 = strained。
@@ -348,6 +352,8 @@ def inspect_image(img: Path, facts: Dict) -> Dict:
         "expression": _emotion_label(d.get("expression")),
         "tears": _as_bool(d.get("tears")),
         "count_seen": _as_int(d.get("count_seen"), -1),
+        "extra_limbs": _as_bool(d.get("extra_limbs")),
+        "limb_issue": str(d.get("limb_issue") or "").strip(),
         "has_text": _as_bool(d.get("has_text")),
         "issues": [str(x) for x in (d.get("issues") or []) if str(x).strip()][:2],
     }
@@ -382,6 +388,12 @@ def inspect_image(img: Path, facts: Dict) -> Dict:
         # 数不到 = 画面里压根没这个可数对象（塔没画/被挡住），必须算硬错误。
         # 旧逻辑只记一条 warn，结果"没有塔"的图会被当成合格图定稿。
         errors.append(f"画面里没数到{facts.get('count_item') or '目标道具'}")
+
+    if seen["extra_limbs"]:
+        # 多手/多胳膊是儿童绘本里最刺眼的硬伤（第 12 页粉衣女孩被画出三只手），
+        # 和"数字画错"同级：必须让生成闭环重画，不能只记 warn。
+        errors.append(f"人物多出第三只手/多余肢体"
+                      + (f"（{seen['limb_issue'][:30]}）" if seen["limb_issue"] else ""))
 
     if seen["has_text"]:
         warns.append("画面出现成句文字")
@@ -469,9 +481,12 @@ _MOTION_PROMPT = """这是一段图生视频的「首帧」和「中段帧」并
  "turned": 人物是否**从背对/侧对镜头变成正脸朝镜头**（true/false）,
  "pose_changed": 姿势是否**大幅改变**（站立↔坐下/跪地、拥抱↔并排坐、蹲↔站）（true/false）,
  "expression_changed": true/false,
+ "extra_limbs": 右图中是否比左图多出一只手/一条胳膊/多余的肢体（true/false）,
  "added_props": true/false, "issues": ["最多两条中文说明"]}
 判定口径：
 - 允许：衣服/头发飘动、眨眼、呼吸、手臂轻微摆动、表情小幅浮动。
+- extra_limbs 只判"多出来的肢体"：右图里凭空多一只手、多一条胳膊、或一只
+  脱离身体的手，填 true；两只手换个姿势不算。
 - turned 只判"朝向翻转"，人物从站姿变坐姿不算 turned，请填 pose_changed。
 - added_props 只判明显的**新道具/新特效**（多出一个气球、凭空出现水花）。"""
 
@@ -503,6 +518,8 @@ def inspect_motion(clip: Path, facts: Dict, tmp_dir: Path) -> Dict:
         # 方向性错误才由关键帧那道关去卡。
         if _as_bool(d.get("expression_changed")):
             warns.append("视频中表情有轻微变化")
+        if _as_bool(d.get("extra_limbs")):
+            errors.append("视频里多出一只手/多余肢体")
         if _as_bool(d.get("added_props")):
             warns.append("视频里多出道具/特效")
     return {"ok": bool(d), "seen": d, "errors": errors, "warns": warns}

@@ -303,7 +303,8 @@ def expand(items: List[dict], book_dir: Path, shot_plan: Dict,
             # 不知道故事里有几个人。第 8 页因此把背对镜头的花花画成转身，还补了
             # 一个凭空出现的孩子。这些约束必须跟着镜头一起传下去。
             for k in ("on_screen", "on_screen_count", "strict_frame", "no_i2v",
-                      "count", "count_item", "count_layout", "count_lock"):
+                      "count", "count_item", "count_layout", "count_lock",
+                      "limb_lock"):
                 if vp.get(k) not in (None, "", []):
                     sh2[k] = vp[k]
             out.append({"page": p2, "shot": sh2, "audio": Path(audio),

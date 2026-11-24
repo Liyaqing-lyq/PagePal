@@ -261,13 +261,19 @@
   }
   .caption .sub { font-size: 14px; color: var(--sub); margin-top: 5px; }
 
-  .controls { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+  .controls { display: flex; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
   .controls .page-btn { font-size: 17px; font-weight: 700; padding: 11px 22px; border-radius: 999px; }
   .controls #btn-prev { background: var(--tan-soft); border-color: #ecd9b4; }
   .controls #btn-prev:hover { background: #f6e2c2; border-color: var(--tan); color: #8a5f1f; }
   .controls #btn-next { background: var(--accent); border-color: var(--accent); color: #fff; }
   .controls #btn-next:hover { background: var(--accent-deep); border-color: var(--accent-deep); color: #fff; }
   .controls #btn-auto.on { background: #e8f3e6; border-color: #a9cf9f; color: #3f6b34; }
+  /* 语音控播：常驻开关 + 一行「我听到什么 / 做了什么」的实时反馈 */
+  .controls #btn-voice.on { background: #e8f3e6; border-color: #a9cf9f; color: #3f6b34; }
+  .voice-state { font-size: 13.5px; color: var(--sub); margin-left: 2px; white-space: nowrap; }
+  .voice-state[data-kind="listen"] { color: #3f6b34; }
+  .voice-state[data-kind="hit"] { color: var(--accent-deep); font-weight: 700; }
+  .voice-state[data-kind="warn"] { color: #b4462f; }
   .controls .pager {
     font-size: 15.5px; color: #7a6547; min-width: 96px; text-align: center;
     background: var(--tan-soft); border: 1.5px solid #ecd9b4; border-radius: 999px; padding: 7px 10px;
@@ -603,6 +609,8 @@
       <button id="btn-next" class="page-btn">下一页 →</button>
       <button id="btn-auto" class="page-btn" title="打开后每页播完自动翻页">连播</button>
       <button id="btn-find" class="page-btn">找一找</button>
+      <button id="btn-voice" class="page-btn" title="开启后直接说『播放』『暂停』『继续』就能控制动画">🎙️ 语音控播</button>
+      <span class="voice-state" id="voice-state">说「播放 / 暂停 / 继续」控制动画</span>
     </div>
     <div class="find-bar" id="find-bar">
       <input id="find-input" placeholder="输入要找的字，比如：积木城堡">
@@ -1281,6 +1289,10 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null, recording = false;
 
+  /* 语音控播是常驻监听，和提问麦克风不能同时占着输入设备。
+     提问开始先 suspend()，识别结束（成功/失败/取消）再 resume()。 */
+  function qaMicDone() { if (window.voiceCtl) window.voiceCtl.resume(); }
+
   if (SR) {
     rec = new SR();
     rec.lang = "zh-CN";
@@ -1296,10 +1308,11 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
         recording = false;
         owl.setState("idle");
         askQuestion();          // 说完直接问，端到端延迟最低
+        qaMicDone();
       }
     };
-    rec.onerror = () => { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; owl.setState("idle"); };
-    rec.onend = () => { if (recording) { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; owl.setState("idle"); } };
+    rec.onerror = () => { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; owl.setState("idle"); qaMicDone(); };
+    rec.onend = () => { if (recording) { mic.textContent = "🎤"; mic.classList.remove("on"); recording = false; owl.setState("idle"); qaMicDone(); } };
   }
 
   /* 兜底：浏览器没有原生识别时，录音 5 秒交给后端 /api/asr */
@@ -1333,6 +1346,7 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
           mic.textContent = "🎤";
         }
         owl.setState("idle");
+        qaMicDone();
       };
       mr.start();
       recording = true;
@@ -1343,10 +1357,12 @@ function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
     } catch (e) {
       mic.textContent = "没麦克风权限";
       setTimeout(() => (mic.textContent = "🎤"), 1800);
+      qaMicDone();
     }
   }
 
   mic.addEventListener("click", () => {
+    if (window.voiceCtl) window.voiceCtl.suspend();
     if (recording) {
       if (mr && mr.state !== "inactive") mr.stop();
       else if (rec) { try { rec.stop(); } catch (e) {} }
@@ -1707,6 +1723,22 @@ async function identifyAt(x, y) {
     owl.say("没认出来，换个地方点点看～", { mood: "confused", ttl: 5000 });
   }
 }
+</script>
+
+<script src="/static/voice_control.js"></script>
+<script>
+/* 说话控制播放 / 暂停 / 继续。
+   与「🎤 语音提问」共用一支麦克风：提问前让路、问完恢复，见下方 qaMicDone。 */
+window.voiceCtl = VoiceControl.mount({
+  button: $("btn-voice"),
+  status: $("voice-state"),
+  player: $("player"),
+  getWindow: () => ({ start: pageStart, end: pageEnd }),
+  // 朗读音频与画面同步暂停（说「暂停」时别让旁白还在念）
+  pauseExtra: () => { if (pageAudio && !pageAudio.paused) pageAudio.pause(); },
+  say: (t, mood) => owl.say(t, { mood: mood || "happy", ttl: 3200 }),
+  setOwlState: (s) => owl.setState(s),
+});
 </script>
 </body>
 </html>

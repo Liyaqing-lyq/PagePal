@@ -168,7 +168,10 @@ _REDRAW_NEGATIVE = (
     "oversized head, bobblehead, 大头娃娃, "
     "extra legs, extra limb, three legs, third leg, four legs, "
     "extra foot, extra boot, duplicated legs, fused legs, "
+    "extra hands, extra arms, three hands, third hand, three arms, third arm, "
+    "detached hand, floating hand, extra fingers, six fingers, "
     "三条腿, 四条腿, 多余腿, 多一只脚, 多一只靴子, 腿部粘连, 肢体粘连, "
+    "三只手, 第三只手, 三只胳膊, 多余的手, 多余的胳膊, 六根手指, 断手, "
     "floating characters, hovering in mid air, upside down, tilted horizon, "
     "人物悬空, 浮在空中, 画面倒置, 地平线倾斜, "
     "rice ball, rice dumpling, glutinous rice, onigiri, food, dessert, "
@@ -345,6 +348,22 @@ def _ref_prompt(page: PageData, plan: Dict, on_page: List[CharacterCard],
         parts.append("Keep the same child proportions as in the reference: full body visible, "
                      "head about one quarter of body height, characters standing on the floor "
                      "in a normal room scale.")
+        # 实测教训（第 12 页）：描写"指着城堡"时，编辑模型在两只撑地的手之外
+        # 又补了第三只举起的手。编辑模型对手的数量没有常识，必须像数积木一样
+        # 把"两只手"写死，并且要求它画完自己再数一遍。
+        parts.append("Each human child has exactly TWO arms and TWO hands, and exactly "
+                     "TWO legs: two shoulders, two arms attached to them, two hands at "
+                     "the ends, no third hand, no extra arm, no duplicate or floating "
+                     "limb, no six-fingered hand. Count the hands on each child before "
+                     "finishing: two, no more and no fewer.")
+        if plan.get("limb_lock"):
+            # 第 12 页实测：写"指着城堡"会让模型在两只撑地的手之外再补一只
+            # 举起来的手。这一页把两只手的落点直接写死，比"不要多画手"更管用
+            # （否定句反而会把"多画手"当关键词画出来）。
+            parts.append("Limb lock for this page: BOTH hands of each child rest flat "
+                         "on the rug in front of her, supporting her body. No hand is "
+                         "raised in the air, no finger points at anything, and no hand "
+                         "appears anywhere else in the frame.")
 
     scene_en = _clean_scene((plan.get("scene_en") or plan.get("scene_cn") or "").strip())
     if scene_en:

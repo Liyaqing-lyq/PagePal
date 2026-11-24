@@ -112,6 +112,12 @@ def _prompt(shot: Dict) -> str:
                 "frame: do not spin the character around to face the camera, do not "
                 "change their pose or their position in the room."
                 f"{only_one} "
+                # 第 12 页关键帧曾出现三只手；i2v 也会在动起来时"顺手补一只手"。
+                # 这里和生图一样把每个人的两只手锁死，且用正向描述（否定句
+                # 反而会把"多一只手"画出来）。
+                "Each child keeps exactly the same two arms and two hands as drawn in "
+                "the first frame, both attached to the shoulders and doing the same "
+                "thing; no third hand, no extra arm and no detached hand appears. "
                 f"One clear continuous action: {beat}. {tail} "
                 f"{count_lock}"
                 "No on-screen graphics or captions.")

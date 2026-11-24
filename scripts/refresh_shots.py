@@ -46,9 +46,14 @@ def mid_frame(clip: Path, dst: Path, frac: float = 0.55):
 
 
 def hard_errors(errors):
-    """只把「人数 / 积木数」当硬错误；表情微浮动交给 story_check 的 warn。"""
+    """把「人数 / 积木数 / 多余肢体」当硬错误；表情微浮动交给 story_check 的 warn。
+
+    第 12 页曾被生成出三只手，i2v 也可能在动起来时补一只手——这类硬伤和
+    数字画错同级，必须让视频重提交，不能只看人数和积木。
+    """
     return [e for e in errors
-            if any(w in e for w in ("积木", "人数", "没数到", "没画出来", "宠物"))]
+            if any(w in e for w in ("积木", "人数", "没数到", "没画出来", "宠物",
+                                    "多余肢体", "第三只手", "多出一只手"))]
 
 
 def main():

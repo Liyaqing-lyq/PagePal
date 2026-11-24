@@ -14,7 +14,7 @@ tqdm
 # 可选：OCR 主路（未安装时自动走 VL 兜底）
 # paddleocr
 # paddlepaddle
-# 可选：OSS 上传（图生视频模块）
+# 可选：OSS 上传（仅旧网关协议需要；硅基流动 i2v 直接传 base64，无需安装）
 # oss2
 
 # 本地 OCR（RapidOCR，onnxruntime 推理，无需深度学习框架）

@@ -19,15 +19,15 @@ import threading
 from pathlib import Path
 from datetime import datetime
 
-# 导入OSS相关库
+# 导入OSS相关库（可选依赖）
+# 当前主链路走硅基流动 i2v，图片以 base64 data URI 直接提交，用不到 OSS；
+# 只有旧网关协议需要「公网可访问的图片 URL」时才依赖 oss2。
 try:
     import oss2
     from oss2 import Auth, Bucket
     OSS_AVAILABLE = True
 except ImportError:
     OSS_AVAILABLE = False
-    print("⚠️  警告：oss2库未安装，无法使用OSS上传功能")
-    print("   安装方法：pip install oss2")
 
 
 # OSS配置（通过环境变量配置，未设置时功能不可用）
@@ -36,6 +36,12 @@ access_key_id = os.environ.get('OSS_ACCESS_KEY_ID', '')
 access_key_secret = os.environ.get('OSS_ACCESS_KEY_SECRET', '')
 bucket_name = os.environ.get('OSS_BUCKET', '')
 endpoint = os.environ.get('OSS_ENDPOINT', '')
+
+# 没配 OSS_* 就是「根本不用 OSS」，此时缺库属于正常，不应刷警告；
+# 只有显式配了 OSS_* 却缺库，才是真需要用户处理的配置问题。
+OSS_CONFIGURED = bool(access_key_id and access_key_secret and bucket_name and endpoint)
+if OSS_CONFIGURED and not OSS_AVAILABLE:
+    print("⚠️  已配置 OSS_* 但缺少 oss2，OSS 上传不可用：pip install oss2")
 
 def generate_video_filename(prefix='generated_video', duration=None, resolution=None, 
                            timestamp=True, extension='mp4'):
@@ -146,7 +152,8 @@ def upload_image_to_oss(img_path, access_key_id=access_key_id, access_key_secret
         图片的OSS URL地址，失败时返回None
     """
     if not OSS_AVAILABLE:
-        print("❌ oss2库未安装，请运行: pip install oss2")
+        if OSS_CONFIGURED:
+            print("❌ 已配置 OSS_* 但缺少 oss2，请运行: pip install oss2")
         return None
     
     try:

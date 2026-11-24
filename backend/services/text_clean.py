@@ -102,10 +102,68 @@ def is_speakable(text: str, min_cn: int = 4) -> bool:
         noise = len(re.findall(r"[A-Za-z0-9]", s))
         return noise <= max(2, int(len(s) * 0.4))
     # 纯英文/拉丁文本：单个字段名（vlm_description、bbox）不成句，直接拦掉
-    words = re.findall(r"[A-Za-z][A-Za-z'’\-]*", s)
+    words = re.findall(r"[A-Za-z][A-Za-z'\-]*", s)
     letters = sum(len(w) for w in words)
     if len(words) < 3 or letters < 8:
         return False
     # 允许空格与常见标点；花括号、竖线、下划线密集出现说明是结构化残留
     bad = len(re.findall(r"[^\w\s.,!?;:'’\-]", s))
     return bad <= 2
+
+
+# ---------------- OCR 噪声清洗 ----------------
+# 绘本页脚的出版信息、水印、页码装饰经常被 OCR 当成正文，读出来就是
+# "中中心""X8X五"这种怪词（用户反馈第 11 页语音说的字不对，就是这个）。
+_FOOTER_WORDS = ("版权所有", "出版", "出版社", "ISBN", "定价", "印刷", "编", "著",
+                 "仅供", "赛题", "内部资料", "翻版必究", "阅读树", "学而思",
+                 "中心", "有限公司", "www.", "http")
+# 名字 + 冒号（"花花："）是排版里的说话人标记，不是要读出来的内容
+_SPEAKER = re.compile(r"^\s*([\u4e00-\u9fff]{2,4})\s*[：:]\s*$")
+_JUNK_MIXED = re.compile(r"^[A-Za-z0-9Xx×%·\-—_\s]{1,8}$")
+
+
+def clean_ocr(text: str, blocks=None) -> str:
+    """把 OCR 原文收敛成"可以读、也可以给人看"的正文。
+
+    规则：
+    1. 丢掉置信度低且很短的块（多为装饰、页码、印章）；
+    2. 丢掉页脚出版信息 / 水印词；
+    3. 丢掉 "X8X五""中中心" 这类混合乱码；
+    4. 丢掉单独的说话人标记（"花花："），保留后面的台词；
+    5. 相邻的行拼回自然句子（绘本正文常被排版拆成多行）。
+    """
+    lines = []
+    if blocks:
+        for b in blocks:
+            t = str(b.get("text") or "").strip()
+            if not t:
+                continue
+            conf = b.get("conf")
+            if conf is not None and conf < 0.62 and len(t) <= 6:
+                continue
+            lines.append(t)
+    if not lines:
+        lines = [x.strip() for x in str(text or "").splitlines() if x.strip()]
+
+    kept = []
+    for t in lines:
+        if any(w in t for w in _FOOTER_WORDS):
+            continue
+        if _JUNK_MIXED.match(t):
+            continue
+        if _SPEAKER.match(t):
+            continue
+        han = len(re.findall(r"[\u4e00-\u9fff]", t))
+        if han == 0:
+            continue
+        kept.append(t)
+
+    out = ""
+    for t in kept:
+        if out and not re.search(r"[。！？…”』」]$", out):
+            out += t          # 上一行没说完，直接接上
+        elif out:
+            out += t
+        else:
+            out = t
+    return out.strip()

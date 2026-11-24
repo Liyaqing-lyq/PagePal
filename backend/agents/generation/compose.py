@@ -12,6 +12,11 @@ from typing import List, Optional, Tuple
 W, H, FPS = 1280, 720, 25
 
 
+def _shot_key(page) -> str:
+    """用 clip_key 命名中间文件，拆出来的两个镜头才不会互相覆盖。"""
+    return str(getattr(page, 'clip_key', '') or f"p{int(page.page_no):03d}")
+
+
 def _canvas_chain(fade_in: float = 0.0, fade_out: float = 0.0) -> str:
     """把任意画幅的片段放进 1280x720 画布。
 
@@ -49,7 +54,7 @@ def merge(shots: List[Tuple], out_dir: Path, fade: bool = True,
 
     page_files, durs = [], []
     for page, shot, clip, audio in shots:
-        merged = _mux(clip, audio, out_dir, page.page_no, fade=False)
+        merged = _mux(clip, audio, out_dir, _shot_key(page), fade=False)
         if merged:
             page_files.append(merged)
             durs.append(_wav_duration(audio))
@@ -69,18 +74,18 @@ def merge(shots: List[Tuple], out_dir: Path, fade: bool = True,
     # 退回方案：逐页烧黑场淡入淡出后顺序拼接
     page_files = []
     for page, shot, clip, audio in shots:
-        merged = _mux(clip, audio, out_dir, page.page_no, fade=fade)
+        merged = _mux(clip, audio, out_dir, _shot_key(page), fade=fade)
         if merged:
             page_files.append(merged)
     return _concat(page_files, final)
 
 
-def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, page_no: int,
+def _mux(clip: Optional[Path], audio: Optional[Path], out_dir: Path, key: str,
          fade: bool = True) -> Optional[Path]:
     """单页：视频 + 音轨合并。图生视频与本地动效规格不一，这里统一到同一画布。"""
     if clip is None or not Path(clip).exists():
         return None
-    target = out_dir / "merged" / f"p{page_no:03d}.mp4"
+    target = out_dir / 'merged' / f'{key}.mp4'
     target.parent.mkdir(parents=True, exist_ok=True)
     has_audio = bool(audio and Path(audio).exists())
     dur = _wav_duration(audio) if has_audio else 0.0

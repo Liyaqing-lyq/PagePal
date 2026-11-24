@@ -40,48 +40,61 @@ def _prompt(shot: Dict) -> str:
     分两种场景，不能共用一句：
     1) 原画直通（KEYFRAME_MODE=original）：画面是插画师成稿，且带印刷正文，
        任何推镜/重画都会毁掉教学文字 → 只做极轻微呼吸，明确不许改字。
-    2) 纯文生图重绘（KEYFRAME_MODE=redraw）：画面是 AI 重新画的，本来就没有
-       印刷文字，可以放开让角色按情节动起来，这才叫"绘本视频"。
+    2) 重绘（ref / redraw）：画面是 AI 重新画的，本来就没有印刷文字，可以放开
+       让角色按情节动起来，这才叫"绘本视频"。
     """
     event = (shot.get("event") or "").strip()
-    redraw = os.environ.get("KEYFRAME_MODE", "").strip().lower() == "redraw"
+    mode = os.environ.get("KEYFRAME_MODE", "").strip().lower()
+    redraw = mode in ("redraw", "ref")
+    # motion_en 是「画面规划」产出的英文动作指令：谁、做什么、身体怎么动。
+    # 用户反馈过"搭积木的动作没体现，只是把顶层积木拿起来又放下""打喷嚏没体现"，
+    # 根因是提示词只写了"角色自然地走动、伸手、微笑"这类泛化描述。
+    motion = (shot.get("motion_en") or "").strip()
     if redraw:
-        # 注意：**不能把 event 原文塞进 prompt**。实测 i2v 会把那句中文当成字幕
+        # 注意：**不能把中文剧情原文塞进 prompt**。实测 i2v 会把那句中文当成字幕
         # 直接"写"进画面（第 7 页末段冒出白底黑字"也想和花花一起玩"），
         # 而 "No text / No captions" 这类否定句对它无效，反而诱发文字。
-        # 这里只给纯视觉的动作描述，不含任何成句文本。
-        return ("Animate this children's picture-book illustration into a lively but "
-                "gentle animated scene. Keep the same watercolor art style, characters, "
-                "colors and composition. The children move naturally — sitting down, "
-                "standing up, reaching out, turning their heads to look at each other, "
-                "smiling and laughing. Soft slow camera push-in. Subtle ambient motion "
-                "in the background grass and light.")
+        # 这里只给英文的视觉动作描述，不含任何成句的中文。
+        beat = motion or ("the children move naturally, sitting down, standing up, "
+                          "reaching out, turning their heads, smiling")
+        return ("Animate this children's picture-book illustration into a gentle "
+                "animated scene. Keep exactly the same characters (same faces, "
+                "hairstyles, clothing colors), the same watercolor art style and the "
+                f"same background. One clear continuous action: {beat}. "
+                "Natural weight and timing, small secondary motion in clothes and "
+                "hair, slow soft camera push-in. No on-screen graphics or captions.")
     return ("Keep this exact children's book illustration unchanged and fully in frame, "
             "with all four corners visible. Only very subtle natural motion: characters "
             "blink, breathe and smile slightly; soft light shimmer. Keep every printed "
             f"letter and word exactly as drawn, do not redraw any text. Story beat: {event}")
 
 
-def _clip_target(out_dir: Path, page_no: int) -> Path:
-    d = out_dir / "clips"
+def clip_key(page) -> str:
+    """片段标识。普通页 pNNN；拆出来的独立镜头 pNNNa / pNNNb。"""
+    return str(getattr(page, 'clip_key', '') or f"p{int(page.page_no):03d}")
+
+
+def _clip_target(out_dir: Path, key: str) -> Path:
+    d = out_dir / 'clips'
     d.mkdir(parents=True, exist_ok=True)
-    return d / f"p{page_no:03d}.mp4"
+    return d / f'{key}.mp4'
 
 
 def generate(page, shot: Dict, keyframe: Path, out_dir: Path,
              fallback: str = "kenburns", prev_tail: Optional[Path] = None) -> Optional[Path]:
     """单页生成（保留的简单入口，内部复用批处理）。"""
-    return generate_batch([(page, shot, keyframe)], out_dir, fallback=fallback).get(page.page_no)
+    return generate_batch([(page, shot, keyframe)], out_dir, fallback=fallback).get(clip_key(page))
 
 
 def generate_batch(items: List[Tuple], out_dir: Path,
                    fallback: str = "kenburns",
-                   log=print) -> Dict[int, Path]:
-    """items: [(page, shot, keyframe), ...] -> {page_no: clip_path}
+                   log=print) -> Dict:
+    """items: [(page, shot, keyframe), ...] -> {clip_key: clip_path}
 
     先并发提交全部任务，再并发轮询；出队即下载。未成功的页按 fallback 兜底。
+    为兼容旧的按页号取值的调用方，普通页同时保留 int 页号作别名。
     """
-    results: Dict[int, Path] = {}
+    results: Dict = {}
     gen = _get_generator()
     tasks: List[Tuple] = []
     if gen is not None:
@@ -127,38 +140,44 @@ def generate_batch(items: List[Tuple], out_dir: Path,
 
         def _worker(item):
             page, rid = item
+            key = clip_key(page)
             try:
                 url = gen.poll(rid)
                 if url:
-                    target = _clip_target(out_dir, page.page_no)
-                    tmp = target.with_suffix(".dl.mp4")
+                    target = _clip_target(out_dir, key)
+                    tmp = target.with_suffix('.dl.mp4')
                     if gen._download(url, str(tmp)):
                         tmp.replace(target)
-                        log(f"[videogen] 第{page.page_no}页出队完成（真实图生视频）")
-                        return page.page_no, target
+                        log(f'[videogen] {key} 出队完成（真实图生视频）')
+                        return key, target
             except Exception as e:
-                log(f"[videogen] 第{page.page_no}页生成异常: {e}")
-            return page.page_no, None
+                log(f'[videogen] {key} 生成异常: {e}')
+            return key, None
 
         workers = max(1, min(len(tasks), config.video_parallel))
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            for page_no, path in pool.map(_worker, tasks):
+            for key, path in pool.map(_worker, tasks):
                 if path:
-                    results[page_no] = path
+                    results[key] = path
+                    if len(key) == 4 and key.startswith('p') and key[1:].isdigit():
+                        results[int(key[1:])] = path   # 兼容旧的 int 页号取值
 
     # 兜底：没拿到真视频的页走本地动效，保证整本不断档
-    degraded: List[int] = []
+    degraded: List[str] = []
     for page, shot, keyframe in items:
-        if page.page_no in results:
+        key = clip_key(page)
+        if key in results:
             continue
-        target = _clip_target(out_dir, page.page_no)
+        target = _clip_target(out_dir, key)
         if fallback == "static":
             clip = _static_clip(keyframe, target)
         else:
             clip = _kenburns_clip(keyframe, target, duration=shot.get("duration_s", 6))
         if clip:
-            results[page.page_no] = clip
-            degraded.append(page.page_no)
+            results[key] = clip
+            if len(key) == 4 and key.startswith('p') and key[1:].isdigit():
+                results[int(key[1:])] = clip
+            degraded.append(key)
             if not fatal:
                 log(f"[videogen] 第{page.page_no}页降级为 {fallback}（真图生视频未就绪）")
     if degraded and fatal:

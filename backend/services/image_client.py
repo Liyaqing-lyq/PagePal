@@ -209,7 +209,8 @@ class SiliconFlowImageGenerator:
     支持传入底图做图生图（保持与原绘本画风一致），输出与 OpenAIImageGenerator 相同结构。
     """
 
-    def __init__(self, base_url, api_key, model="Kwai-Kolors/Kolors"):
+    def __init__(self, base_url, api_key, model="Kwai-Kolors/Kolors",
+                 edit_model: str = ""):
         self.url = base_url.rstrip("/")
         if "/images/generations" not in self.url:
             # 兼容两种端点写法：带 /v1 前缀的 base 或完整接口地址
@@ -220,6 +221,9 @@ class SiliconFlowImageGenerator:
         self.headers = {"Authorization": f"Bearer {api_key}",
                         "Content-Type": "application/json"}
         self.model = model
+        # 带参考图时必须切到编辑模型：文生图模型（Kolors）不认识 image 字段，
+        # 会把"照着参考图画"悄悄变成"凭空画"，人物长相和场景全凭提示词。
+        self.edit_model = edit_model or model
 
     def call(self, params):
         story_text = params.get("story_text", "")
@@ -253,12 +257,22 @@ class SiliconFlowImageGenerator:
                   f"也不要画任何像字的笔画、乱码或装饰性假字，留白处就画成干净的底色或图案。"
                   f"再次强调：{BODY_GUARD}{FACE_GUARD}")
 
-        payload = {"model": self.model, "prompt": prompt,
+        # 参考图编辑（Qwen-Image-Edit 系列）：image 是"要照着改的参考图"，
+        # 不是图生图的初始化噪声图，因此不接受 strength；steps/guidance 也不吃。
+        edit_b64 = params.get("edit_image_b64")
+
+        payload = {"model": (self.edit_model if edit_b64 else self.model), "prompt": prompt,
                    "image_size": params.get("image_size", "1024x1024"),
                    "batch_size": 1,
-                   "num_inference_steps": 25, "guidance_scale": 7.5,
                    "negative_prompt": params.get("negative_prompt") or FACE_NEGATIVE}
-        if prev_image_b64:
+        if edit_b64:
+            payload["image"] = f"data:image/png;base64,{edit_b64}"
+        else:
+            payload["num_inference_steps"] = 25
+            payload["guidance_scale"] = 7.5
+        if params.get("seed") is not None:
+            payload["seed"] = int(params["seed"])
+        if prev_image_b64 and not edit_b64:
             # 图生图：以原页整图（或上一页关键帧）为底，约束画风、角色与配色一致性。
             # 底图越接近"整页"，比例和配色就越不会被改坏；strength 由调用方按底图类型给。
             payload["image"] = f"data:image/png;base64,{prev_image_b64}"
@@ -308,10 +322,10 @@ class SiliconFlowImageGenerator:
             return False
 
 
-def create_image_generator(base_url, api_key, model):
+def create_image_generator(base_url, api_key, model, edit_model: str = ""):
     """按端点自动选择协议：硅基流动专用协议 / 参考 OpenAI chat 协议。"""
     if not base_url:
         return None
     if "siliconflow" in base_url.lower():
-        return SiliconFlowImageGenerator(base_url, api_key, model)
+        return SiliconFlowImageGenerator(base_url, api_key, model, edit_model)
     return OpenAIImageGenerator(base_url, api_key, model)

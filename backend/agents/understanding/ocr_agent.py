@@ -129,7 +129,11 @@ def _by_rapid(engine, image_path: Path) -> Dict:
         })
         texts.append(text)
     blocks = _drop_noise(blocks)
-    return {"ocr_text": "\n".join(b["text"] for b in blocks), "ocr_blocks": blocks}
+    # ocr_text 是给"读"和"理解"用的：页脚出版信息、水印、页码装饰块都在这里被清掉，
+    # 否则会像第 11 页那样把"中中心""X8X五"念出来。ocr_blocks 保留原样，供高亮定位。
+    from backend.services.text_clean import clean_ocr
+    return {"ocr_text": clean_ocr("\n".join(b["text"] for b in blocks), blocks),
+            "ocr_blocks": blocks}
 
 
 def _by_paddle(engine, image_path: Path) -> Dict:
@@ -151,11 +155,16 @@ def _by_paddle(engine, image_path: Path) -> Dict:
             })
             texts.append(text)
     blocks = _drop_noise(blocks)
-    return {"ocr_text": "\n".join(b["text"] for b in blocks), "ocr_blocks": blocks}
+    # ocr_text 是给"读"和"理解"用的：页脚出版信息、水印、页码装饰块都在这里被清掉，
+    # 否则会像第 11 页那样把"中中心""X8X五"念出来。ocr_blocks 保留原样，供高亮定位。
+    from backend.services.text_clean import clean_ocr
+    return {"ocr_text": clean_ocr("\n".join(b["text"] for b in blocks), blocks),
+            "ocr_blocks": blocks}
 
 
 def _by_vlm(image_path: Path) -> Dict:
     """VL 兜底：把整页当图看，直接转写文本。"""
     from backend.services.vlm_client import analyze_image_text
+    from backend.services.text_clean import clean_ocr
     text = analyze_image_text(image_path)
-    return {"ocr_text": text, "ocr_blocks": []}
+    return {"ocr_text": clean_ocr(text), "ocr_blocks": []}

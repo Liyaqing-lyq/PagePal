@@ -50,6 +50,9 @@ ocr_backend = _env("OCR_BACKEND", "auto")  # auto | paddle | vlm
 text2image_url = _env("TEXT2IMAGE_URL")
 text2image_api_key = _env("TEXT2IMAGE_API_KEY")
 text2image_model = _env("TEXT2IMAGE_MODEL", "gemini-3-pro-image")
+# 参考图编辑模型：ref/img2img 路线必须用支持 image 入参的模型（Qwen-Image-Edit 系列）。
+# 用 Kolors 时 image 字段会被忽略，参考图等于没传，出图完全靠提示词想象。
+text2image_edit_model = _env("TEXT2IMAGE_EDIT_MODEL", "Qwen/Qwen-Image-Edit-2509")
 
 # 导入时自动擦除页图水印（Qwen-Image-Edit，约 0.3 元/页；关掉则成片保留原水印）
 dewatermark_enabled = _env("DEWATERMARK", "1").strip().lower() not in (

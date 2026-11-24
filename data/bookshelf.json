@@ -62,6 +62,44 @@
       "pages": 27,
       "created_at": "2026-11-22 21:01:19",
       "out_dir": "C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\cinema"
+    },
+    {
+      "book_id": "book_89576354",
+      "name": "学而思 阅读树 儿童中文分级读物",
+      "pages": 12,
+      "created_at": "2026-11-22 22:33:39",
+      "out_dir": "C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\book_89576354"
+    },
+    {
+      "book_id": "book_7d75aec5",
+      "name": "学而思 阅读树 儿童中文分级读物",
+      "pages": 12,
+      "created_at": "2026-11-22 22:39:15",
+      "out_dir": "C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\book_7d75aec5"
+    },
+    {
+      "book_id": "book_e317cdf3",
+      "name": "学而思 阅读树 儿童中文分级读物",
+      "pages": 12,
+      "created_at": "2026-11-22 22:39:47",
+      "out_dir": "C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\book_e317cdf3"
+    },
+    {
+      "book_id": "book_e317cdf3_redraw",
+      "name": "一起搭积木吧 · AI重绘动画版",
+      "pages": 11,
+      "created_at": "2026-11-23 21:32:38",
+      "out_dir": "C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\book_e317cdf3_redraw",
+      "updated_at": "2026-11-24 12:47:00",
+      "animation": {
+        "mode": "ref_redraw + i2v",
+        "shots": 14,
+        "version": "v1",
+        "picks": "output/book_e317cdf3_redraw/picks.json",
+        "final_video": "output/book_e317cdf3_redraw/final.mp4",
+        "note": "第7页拆两镜头，两位女孩均为孤独悲伤表情"
+      },
+      "final_video_size_mb": 47.0
     }
   ]
 }

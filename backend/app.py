@@ -803,7 +803,30 @@ def guide_respond(body: dict):
 
 @app.get("/api/bookshelf")
 def bookshelf():
-    return store.bookshelf()
+    """书架：每次都从磁盘重读，并把 output/<book_id>/final.mp4 的最新版成片挂上去。
+
+    成片重跑后不必再手改 bookshelf.json——这里按文件 mtime/size 实时对齐，
+    URL 带 mtime 作版本号，浏览器不会拿旧缓存的电影。
+    """
+    shelf = store.bookshelf()
+    books = shelf.get("books", []) if isinstance(shelf, dict) else shelf
+    for b in books:
+        bid = b.get("book_id") or b.get("id")
+        if not bid:
+            continue
+        final = config.OUTPUT_DIR / bid / "final.mp4"
+        if not final.is_file():
+            continue
+        st = final.stat()
+        rel = f"{bid}/final.mp4"
+        b["final_video"] = f"/api/video/{quote(rel)}?v={int(st.st_mtime)}"
+        b["final_video_rel"] = rel
+        b["final_video_size_mb"] = round(st.st_size / 1048576, 2)
+        b["video_updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))
+        anim = b.get("animation")
+        if isinstance(anim, dict):
+            anim["final_video"] = rel
+    return shelf
 
 
 @app.post("/api/voice/register")

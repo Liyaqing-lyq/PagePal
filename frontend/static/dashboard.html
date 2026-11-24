@@ -120,6 +120,30 @@
     border: 1px solid var(--accent); border-radius: 14px; padding: 3px 10px;
   }
   .book .read-link:hover { background: var(--accent-soft); }
+  .book .play-link {
+    font-size: 12px; color: #fff; text-decoration: none; white-space: nowrap;
+    background: var(--accent); border: 1px solid var(--accent); border-radius: 14px; padding: 3px 10px;
+  }
+  .book .play-link:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
+  .book .meta .vid-info { color: var(--accent-deep); font-size: 12px; display: block; margin-top: 2px; }
+  #video-modal {
+    position: fixed; inset: 0; z-index: 60; display: none;
+    align-items: center; justify-content: center; padding: 24px;
+    background: rgba(30, 26, 20, .72);
+  }
+  #video-modal.on { display: flex; }
+  #video-modal .vm-box {
+    background: #fffdf8; border-radius: 18px; padding: 16px;
+    width: min(960px, 94vw); box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+  }
+  #video-modal .vm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  #video-modal .vm-head b { font-size: 15px; }
+  #video-modal .vm-head button {
+    border: none; background: var(--accent-soft); color: var(--accent);
+    border-radius: 12px; padding: 4px 12px; cursor: pointer; font-size: 13px;
+  }
+  #video-modal video { width: 100%; max-height: 74vh; background: #000; border-radius: 10px; }
+  #video-modal .vm-tip { color: var(--sub); font-size: 12px; margin-top: 8px; }
   .empty { color: var(--sub); font-size: 13px; text-align: center; padding: 18px 0; }
 
   /* 轨迹 */
@@ -215,6 +239,18 @@
   <span class="dot"><i id="conn-dot"></i><span id="conn-text">连接中…</span></span>
 </header>
 
+<!-- 书架「最新版成片」播放层：直接读 output/<book_id>/final.mp4 -->
+<div id="video-modal" onclick="if (event.target === this) closeVideo()">
+  <div class="vm-box">
+    <div class="vm-head">
+      <b id="vm-title">最新版动画成片</b>
+      <button onclick="closeVideo()">关闭 ✕</button>
+    </div>
+    <video id="vm-player" controls playsinline preload="metadata"></video>
+    <div class="vm-tip" id="vm-tip"></div>
+  </div>
+</div>
+
 <div class="grid">
 
   <div class="card">
@@ -302,19 +338,59 @@ async function loadHealth() {
 }
 
 /* ---------- 书架 ---------- */
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtDur = s => s >= 60
+  ? Math.floor(s / 60) + "分" + Math.round(s % 60) + "秒"
+  : Math.round(s) + "秒";
+
+/* 播放书架登记的最新版成片（output/<book_id>/final.mp4） */
+function openVideo(src, name, info) {
+  const m = $("video-modal"), p = $("vm-player");
+  $("vm-title").textContent = name || "最新版动画成片";
+  $("vm-tip").textContent = (info ? info + " · " : "") +
+    "播放的是书架登记的最新版成片；若画面是旧的，按 Ctrl+F5 强制刷新";
+  p.src = src;
+  m.classList.add("on");
+  p.play().catch(() => {});
+}
+function closeVideo() {
+  const m = $("video-modal"), p = $("vm-player");
+  m.classList.remove("on");
+  p.pause();
+  p.removeAttribute("src");
+  p.load();
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeVideo(); });
+
 async function loadBookshelf() {
   try {
     const r = await fetch("/api/bookshelf");
     let d = await r.json();
     if (!Array.isArray(d)) d = d.books || [];
-    $("bookshelf").innerHTML = d.length ? d.map(b =>
-      `<div class="book">
-         <div class="icon">绘本</div>
-         <div class="meta"><b>${b.name || b.id}</b>
-           <small>${b.animation ? "🎬 动画版 · " : ""}${b.story_topic || ""} ${b.main_role ? "· 主角：" + b.main_role : ""} ${b.created_at || ""}</small>
+    $("bookshelf").onclick = e => {
+      const btn = e.target.closest(".play-link");
+      if (btn) openVideo(btn.dataset.src, btn.dataset.name, btn.dataset.info);
+    };
+    $("bookshelf").innerHTML = d.length ? d.map(b => {
+      const anim = b.animation || null;
+      const vid = b.final_video || null;
+      const bid = b.book_id || b.id;
+      const bits = [anim ? "🎬 动画版" : "",
+                    anim && anim.version ? anim.version : "",
+                    b.duration_sec ? fmtDur(b.duration_sec) : "",
+                    b.final_video_size_mb ? b.final_video_size_mb + " MB" : ""]
+                   .filter(Boolean).join(" · ");
+      return `<div class="book">
+         <div class="icon">${anim ? "动画" : "绘本"}</div>
+         <div class="meta"><b>${esc(b.name || bid)}</b>
+           ${bits ? `<span class="vid-info">${esc(bits)}</span>` : ""}
+           <small>${esc(b.story_topic || "")} ${b.main_role ? "· 主角：" + esc(b.main_role) : ""} ${esc(b.created_at || "")}</small>
          </div>
-         <a class="read-link" href="/read.html?book=${encodeURIComponent(b.book_id || b.id)}">阅读 →</a>
-       </div>`).join("")
+         ${vid ? `<a class="play-link" href="javascript:;" data-src="${esc(vid)}" data-name="${esc(b.name || bid)}" data-info="${esc(bits)}">▶ 播放成片</a>` : ""}
+         <a class="read-link" href="/read.html?book=${encodeURIComponent(bid)}">阅读 →</a>
+       </div>`;
+    }).join("")
       : '<div class="empty">书架空空的——上传一本绘本，走完冷链路后会出现在这里</div>';
     // 问答选书下拉同步
     const sel = $("qa-book");

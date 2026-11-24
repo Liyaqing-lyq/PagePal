@@ -64,15 +64,20 @@
       "out_dir": "C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\cinema",
       "story_topic": "去电影院看电影",
       "main_role": "Charlie",
-      "updated_at": "2026-11-24 20:00:56",
+      "updated_at": "2026-11-24 21:29:37",
       "animation": {
         "mode": "原页图生视频 + 本地推拉（画面零中文）",
         "shots": 27,
         "version": "v1-clean",
-        "final_video": "output/cinema/final.mp4",
-        "note": "英文绘本《Kung Fu Charlie》：清除画面里被 i2v 烧进的中文幻觉字幕与页底乱码（p001 逐帧擦除），结构化文本中的中文场景描述/OCR 招牌碎片收敛为纯英文，配音仅保留英文原文（p016 重录、自编台词删除）；阅读页支持语音助手：播放/暂停/继续、找关键字、翻页、智能提问"
+        "final_video": "cinema/final.mp4",
+        "note": "英文绘本《Kung Fu Charlie》：清除画面里被 i2v 烧进的中文幻觉字幕与页底乱码（p001 逐帧擦除），结构化文本中的中文场景描述/OCR 招牌碎片收敛为纯英文，配音仅保留英文原文（p016 重录、自编台词删除）；阅读页支持语音助手：播放/暂停/继续、找关键字、翻页、智能提问。最新版成片已上架书架，可直接整片播放"
       },
-      "final_video_size_mb": 43.9
+      "final_video": "/api/video/cinema/final.mp4?v=202611241958",
+      "final_video_rel": "cinema/final.mp4",
+      "final_video_size_mb": 43.89,
+      "duration_sec": 250.82,
+      "video_version": "v1-clean",
+      "video_updated_at": "2026-11-24 19:58"
     },
     {
       "book_id": "book_89576354",
@@ -101,16 +106,21 @@
       "pages": 11,
       "created_at": "2026-11-23 21:32:38",
       "out_dir": "C:\\Users\\85984\\WorkBuddy\\2026-10-30-13-31-04\\pagepal\\output\\book_e317cdf3_redraw",
-      "updated_at": "2026-11-24 19:00:59",
+      "updated_at": "2026-11-24 21:29:37",
       "animation": {
         "mode": "ref_redraw + i2v（数字锁帧 + 肢体锁帧）",
         "shots": 14,
         "version": "v5",
         "picks": "output/book_e317cdf3_redraw/picks.json",
-        "final_video": "output/book_e317cdf3_redraw/final.mp4",
-        "note": "全书配音严格逐字取原文，已删除自主人物对话；p002/p003 恢复图生视频并复核 5/9 块不变；p012 按原书观察页重绘并修复三只手（每人两只手锁死）；新增故事逻辑质检（人数/数量/情绪/多余肢体/串页配音）；阅读页支持说话控制播放/暂停/继续（浏览器识别 + 云端 ASR 降级）"
+        "final_video": "book_e317cdf3_redraw/final.mp4",
+        "note": "全书配音严格逐字取原文，已删除自主人物对话；p002/p003 恢复图生视频并复核 5/9 块不变；p012 按原书观察页重绘并修复三只手（每人两只手锁死）；新增故事逻辑质检（人数/数量/情绪/多余肢体/串页配音）；阅读页支持说话控制播放/暂停/继续（浏览器识别 + 云端 ASR 降级）。最新版成片已上架书架，可直接整片播放"
       },
-      "final_video_size_mb": 31.7
+      "final_video": "/api/video/book_e317cdf3_redraw/final.mp4?v=202611241854",
+      "final_video_rel": "book_e317cdf3_redraw/final.mp4",
+      "final_video_size_mb": 31.67,
+      "duration_sec": 93.06,
+      "video_version": "v5",
+      "video_updated_at": "2026-11-24 18:54"
     }
   ]
 }

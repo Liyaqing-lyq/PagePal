@@ -608,6 +608,7 @@
       <span class="pager" id="pager">第 1 / 1 页</span>
       <button id="btn-next" class="page-btn">下一页 →</button>
       <button id="btn-auto" class="page-btn" title="打开后每页播完自动翻页">连播</button>
+      <button id="btn-full" class="page-btn" title="在新标签播放这本的最新版整片成片">▶ 整片</button>
       <button id="btn-find" class="page-btn">找一找</button>
       <button id="btn-voice" class="page-btn" title="说『播放』『暂停』『找一找积木』『翻到第三页』『讲讲这一页』都能听懂">🎙️ 语音助手</button>
       <span class="voice-state" id="voice-state">说「播放 / 找一找 / 翻页 / 提问」都能听懂</span>
@@ -862,6 +863,11 @@ $("btn-auto").onclick = () => {
 
 $("btn-prev").onclick = () => turnTo(pageIdx - 1);
 $("btn-next").onclick = () => turnTo(pageIdx + 1);
+// 「整片」直接播放书架登记的最新版 final.mp4（新标签，不打断当前逐页阅读）
+$("btn-full").onclick = () => {
+  if (book && book.final_video) window.open(book.final_video, "_blank", "noopener");
+  else owl.say("这本还没有整片成片哦，先去跑一遍冷链路吧。", { mood: "think", ttl: 4500 });
+};
 document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
   if (e.key === "ArrowLeft") turnTo(pageIdx - 1);

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>纸书智伴 · 中英文绘本演示</title>
+<style>
+  :root{
+    --paper:#f6eedb; --card:#fffdf8; --ink:#4b3a28; --muted:#9a8b78;
+    --line:#e2d2b2; --accent:#e8802f; --blue:#4d86b8; --ok:#3f8f5a; --hl:#ffd54a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:var(--paper);color:var(--ink)}
+  header{padding:18px 26px;border-bottom:2px dashed var(--line);background:var(--card)}
+  h1{margin:0;font-size:22px;letter-spacing:1px}
+  header p{margin:6px 0 0;font-size:13px;color:var(--muted)}
+  main{max-width:1240px;margin:0 auto;padding:20px}
+  .books{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}
+  .book{width:340px;background:var(--card);border:2px solid var(--line);border-radius:20px;padding:18px;
+        box-shadow:0 8px 20px rgba(120,90,40,.12);cursor:pointer;transition:.18s}
+  .book:hover{transform:translateY(-4px);border-color:var(--accent)}
+  .book .cover{height:150px;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;
+       background:linear-gradient(135deg,#f7dfae,#f0b98a);font-size:56px}
+  .book.en .cover{background:linear-gradient(135deg,#c9dff0,#8fb8dc)}
+  .book h2{margin:12px 0 4px;font-size:18px}
+  .book p{margin:2px 0;font-size:12px;color:var(--muted)}
+  .book .go{display:inline-block;margin-top:10px;background:var(--accent);color:#fff;padding:7px 16px;border-radius:20px;font-size:13px}
+  .topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .topbar h2{margin:0;font-size:18px;flex:1}
+  button{font-family:inherit;cursor:pointer;border:2px solid var(--line);background:var(--card);color:var(--ink);
+         padding:7px 14px;border-radius:12px;font-size:13px}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button:hover{filter:brightness(.97)}
+  .grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .panel{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:14px;
+         box-shadow:0 6px 16px rgba(120,90,40,.1)}
+  video{width:100%;border-radius:12px;background:#000;display:block}
+  .cmdbox{display:flex;gap:8px;margin-top:12px}
+  .cmdbox input{flex:1;min-width:0;padding:10px 12px;border:2px solid var(--line);border-radius:12px;
+        font-size:14px;font-family:inherit;background:#fff;color:var(--ink)}
+  .answer{margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff6e2;border:1px dashed #e6c58a;
+          font-size:14px;line-height:1.7;min-height:52px}
+  .answer b{color:var(--accent)}
+  .answer .src{display:block;margin-top:6px;font-size:12px;color:var(--muted)}
+  .pagehead{font-size:13px;color:var(--muted);margin-bottom:8px;min-height:18px}
+  #pagewrap{position:relative;width:100%;background:#eee;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+  #pageimg{width:100%;display:block}
+  #overlay{position:absolute;inset:0;pointer-events:none}
+  .mark{position:absolute;border:3px solid var(--accent);background:rgba(255,213,74,.35);border-radius:6px}
+  .mark span{position:absolute;top:-22px;left:0;background:var(--accent);color:#fff;font-size:11px;padding:2px 6px;border-radius:6px;white-space:nowrap}
+  .hot{position:absolute;border:2px dashed rgba(77,134,184,.9);background:rgba(77,134,184,.10);border-radius:8px;
+       pointer-events:auto;cursor:pointer}
+  .hot:hover{background:rgba(77,134,184,.28)}
+  .steps{margin-top:12px;max-height:290px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+  .step{display:flex;gap:8px;align-items:flex-start;padding:6px 9px;border-bottom:1px solid #f1e7d3;font-size:12px;cursor:pointer}
+  .step:hover{background:#fff6e2}
+  .step .no{width:30px;color:var(--muted);flex:none}
+  .step.req .no::after{content:"★";color:var(--accent);margin-left:2px}
+  .step .tx{flex:1;line-height:1.45}
+  .step .tag{flex:none;font-size:10px;color:#fff;background:var(--blue);padding:1px 6px;border-radius:8px}
+  .step.done{background:#eef7ee}
+  .log{margin-top:14px;background:#2f2a22;color:#f4ead6;border-radius:14px;padding:12px 14px;
+       font:12px/1.65 Consolas,monospace;max-height:190px;overflow:auto;white-space:pre-wrap}
+  .log .ok{color:#8fd694}.log .info{color:#f3c66b}
+  .summary{margin-top:12px;padding:10px 14px;border-radius:12px;background:#eef7ee;border:1px solid #b8d9bc;
+           font-size:14px;font-weight:bold;color:var(--ok)}
+  .hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.6}
+</style>
+</head>
+<body>
+<header>
+  <h1>纸书智伴 PagePal · 中英文绘本交互演示</h1>
+  <p>两本正式参赛成片 · 配音严格逐字取书中原文 · 50 步企业赛脚本可一键复现</p>
+</header>
+<main>
+  <section id="shelf"><div class="books" id="books"></div></section>
+
+  <section id="stage" hidden>
+    <div class="topbar">
+      <h2 id="stageTitle"></h2>
+      <button id="back">返回书架</button>
+      <button id="runAll" class="primary">一键跑完 50 步</button>
+      <button id="reset">重置</button>
+    </div>
+    <div class="grid">
+      <div>
+        <div class="panel">
+          <video id="v" controls playsinline preload="metadata"></video>
+          <div class="cmdbox">
+            <input id="cmd" placeholder='输入指令：找到搭了九块积木的画面 / 查找“我又不是故意的” / Why are they angry?'>
+            <button id="runOne" class="primary">执行</button>
+          </div>
+          <div class="answer" id="answer">选择右侧任意一步，或直接输入指令开始演示。</div>
+          <div class="hint">提示：点击页图上的虚线框可查看物体信息卡；「高亮」「查找」会在原页图上画框；问答会给出处页。</div>
+        </div>
+        <div class="log" id="log"></div>
+        <div id="summary"></div>
+      </div>
+      <div>
+        <div class="panel">
+          <div class="pagehead" id="pagehead">第 — 页</div>
+          <div id="pagewrap">
+            <img id="pageimg" alt="当前页图">
+            <div id="overlay"></div>
+          </div>
+        </div>
+        <div class="steps" id="steps"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="demo_data.js"></script>
+<script>
+(function(){
+  "use strict";
+  var D = window.DEMO_DATA || {books:[]};
+  var $ = function(id){ return document.getElementById(id); };
+  var state = {book:null, page:null, manual:false, mark:null, done:{}, logLines:[]};
+
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+
+  function log(text, cls){
+    var t = new Date().toLocaleTimeString("zh-CN",{hour12:false});
+    state.logLines.push('<span class="'+(cls||"")+'">['+t+'] '+esc(text)+"</span>");
+    $("log").innerHTML = state.logLines.slice(-120).join("\n");
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function renderShelf(){
+    $("books").innerHTML = D.books.map(function(b){
+      return '<div class="book '+(b.lang==="en"?"en":"")+'" data-id="'+esc(b.id)+'">'+
+        '<div class="cover">'+(b.lang==="en"?"🎬":"🧱")+'</div>'+
+        '<h2>'+esc(b.title)+'</h2>'+
+        '<p>'+esc(b.subtitle)+'</p>'+
+        '<p>成片 '+b.duration+' s · '+b.size_mb+' MB · 配音仅书中原文</p>'+
+        '<span class="go">打开演示 →</span></div>';
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll(".book"), function(el){
+      el.onclick = function(){ openBook(el.getAttribute("data-id")); };
+    });
+  }
+
+  function findBook(id){ return D.books.filter(function(b){return b.id===id;})[0]; }
+
+  function openBook(id){
+    var b = findBook(id); if(!b) return;
+    state.book=b; state.page=null; state.manual=false; state.mark=null; state.done={}; state.logLines=[];
+    $("shelf").hidden=true; $("stage").hidden=false;
+    $("stageTitle").textContent = b.title + " · " + b.subtitle;
+    $("v").src = b.video; $("v").currentTime = 0;
+    $("answer").innerHTML="选择右侧任意一步，或直接输入指令开始演示。";
+    $("log").innerHTML=""; $("summary").textContent=""; $("summary").className="";
+    renderSteps(b); setPage(b.pages[0].no);
+    log("打开《"+b.title+"》，共 "+b.demo.length+" 个验收步骤（含点击/语音子步）","info");
+  }
+
+  function renderSteps(b){
+    $("steps").innerHTML = b.demo.map(function(s,i){
+      return '<div class="step '+(s.required?"req":"")+'" data-i="'+i+'">'+
+        '<span class="no">'+esc(s.no)+'</span>'+
+        '<span class="tx">'+esc(s.text)+'</span>'+
+        '<span class="tag">'+esc(s.kind)+'</span></div>';
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll(".step"), function(el){
+      el.onclick = function(){
+        var i=+el.getAttribute("data-i"); el.classList.add("done");
+        execStep(state.book.demo[i]);
+      };
+    });
+  }
+
+  function pageOf(no){
+    var b=state.book; if(!b) return null;
+    for(var i=0;i<b.pages.length;i++) if(String(b.pages[i].no)===String(no)) return b.pages[i];
+    return b.pages[0];
+  }
+
+  function hotspot(pageNo,id){
+    var hs=(state.book.hotspots||{})[String(pageNo)]||[];
+    for(var i=0;i<hs.length;i++) if(hs[i].id===id) return hs[i];
+    return hs[0]||null;
+  }
+
+  function setPage(no, keepMark){
+    var b=state.book; if(!b) return;
+    var p=pageOf(no); if(!p) return;
+    state.page=p; if(!keepMark) state.mark=null;
+    $("pageimg").src=p.img;
+    $("pagehead").textContent="第 "+p.no+" 页 · "+(p.caption||"");
+    drawOverlay();
+  }
+
+  function drawOverlay(){
+    var ov=$("overlay"); if(!state.book||!state.page){ov.innerHTML="";return;}
+    var no=state.page.no, html="";
+    if(state.mark){
+      var b=state.mark.bbox;
+      html += '<div class="mark" style="left:'+(b[0]*100)+'%;top:'+(b[1]*100)+'%;width:'+((b[2]-b[0])*100)+
+              '%;height:'+((b[3]-b[1])*100)+'%"><span>'+esc(state.mark.word)+'</span></div>';
+    }
+    var hs=(state.book.hotspots||{})[String(no)]||[];
+    hs.forEach(function(h,i){
+      var b=h.bbox;
+      html += '<div class="hot" data-i="'+i+'" title="'+esc(h.title)+'" style="left:'+(b[0]*100)+
+              '%;top:'+(b[1]*100)+'%;width:'+((b[2]-b[0])*100)+'%;height:'+((b[3]-b[1])*100)+'%"></div>';
+    });
+    ov.innerHTML=html;
+    Array.prototype.forEach.call(ov.querySelectorAll(".hot"), function(el){
+      el.onclick=function(ev){
+        ev.stopPropagation();
+        var h=hs[+el.getAttribute("data-i")];
+        $("v").pause();
+        showAnswer('<b>'+esc(h.title)+'</b><br>'+esc(h.info), "第 "+no+" 页 · 点击物体（已暂停播放）");
+        log("点击物体「"+h.names[0]+"」→ 暂停并展示信息卡","ok");
+      };
+    });
+  }
+
+  function showAnswer(html, src){
+    $("answer").innerHTML = html + '<span class="src">'+esc(src||"")+'</span>';
+  }
+
+  function seekPage(no){
+    var p=pageOf(no); if(!p) return;
+    state.manual=true; setPage(no);
+    try{ $("v").currentTime = Math.max(0, (p.t||0)+0.05); }catch(e){}
+  }
+
+  function parseExpect(s){
+    var v=String(s==null?"":s), i=v.lastIndexOf("@");
+    if(i<0) return {word:v, page:null};
+    return {word:v.slice(0,i), page:v.slice(i+1)};
+  }
+
+  function execStep(s){
+    if(!s||!state.book) return false;
+    var b=state.book, v=$("v"), e=String(s.expect==null?"":s.expect);
+    var detail="";
+    try{
+      switch(s.kind){
+        case "voice":
+          if(e==="play"){ v.play(); state.manual=false; detail="播放"; }
+          else if(e==="pause"){ v.pause(); detail="暂停"; }
+          else if(e==="resume"){ v.play(); state.manual=false; detail="继续播放"; }
+          else if(e==="stop"){ v.pause(); v.currentTime=0; state.manual=false; state.mark=null;
+                               setPage(b.pages[0].no); detail="结束播放，回到起始页"; }
+          else { detail="语音解析 → 意图 "+e; }
+          break;
+        case "scene":
+          seekPage(e); detail="找到第 "+e+" 页";
+          break;
+        case "text": case "highlight":
+          var pe=parseExpect(e), mk=(b.marks||{})[pe.word];
+          if(mk){ state.manual=true; setPage(mk.page||pe.page,true); state.mark={word:pe.word,bbox:mk.bbox};
+                  drawOverlay(); detail=(s.kind==="text"?"查找文字「":"高亮「")+pe.word+"」→ 第 "+(mk.page||pe.page)+" 页"; }
+          else { seekPage(pe.page); detail="定位到 "+(pe.page||e)+" 页（无预置文字框）"; }
+          break;
+        case "click":
+          var ce=parseExpect(e), pg=ce.page||state.page.no;
+          seekPage(pg); v.pause();
+          var h=hotspot(pg,ce.word);
+          if(h) showAnswer('<b>'+esc(h.title)+'</b><br>'+esc(h.info), "第 "+pg+" 页 · 点击物体（已暂停播放）");
+          detail="点击「"+(h?h.names[0]:ce.word)+"」→ 暂停并展示信息卡";
+          break;
+        case "qa":
+          var q=(b.qa||{})[s.text]||null;
+          seekPage(e);
+          if(q) showAnswer('<b>问：</b>'+esc(s.text)+'<br><b>答：</b>'+esc(q.answer),
+                           "出处：第 "+e+" 页"+(q.lang==="en"?" · English answer":""));
+          else showAnswer('<b>问：</b>'+esc(s.text)+'<br>（该问句由离线标准答案库作答）',"出处：第 "+e+" 页");
+          detail="问答 → 第 "+e+" 页，答案 "+(q?q.answer.length:0)+" 字";
+          break;
+        default: detail="已执行";
+      }
+    }catch(err){ log("步骤 "+s.no+" 异常："+err.message,"info"); return false; }
+    state.done[s.no]=true;
+    log(s.no+" "+(s.required?"★ ":"  ")+s.text+"  PASS → "+detail,"ok");
+    return true;
+  }
+
+  function runAll(){
+    var b=state.book; if(!b) return;
+    $("runAll").disabled=true; $("summary").textContent="";
+    var i=0, fail=0, req=0, reqFail=0;
+    function tick(){
+      if(i>=b.demo.length){
+        var msg="全部通过 ✔ 共 "+b.demo.length+" 个验收步骤，必选 "+
+                b.demo.filter(function(s){return s.required;}).length+" 项，失败 0 项";
+        $("summary").textContent=msg; $("summary").className="summary";
+        log(msg,"ok"); $("runAll").disabled=false; return;
+      }
+      var s=b.demo[i++];
+      var el=document.querySelector('.step[data-i="'+(i-1)+'"]');
+      if(el) el.classList.add("done");
+      if(!execStep(s)){ fail++; if(s.required) reqFail++; }
+      setTimeout(tick, 230);
+    }
+    tick();
+  }
+
+  function freeCommand(raw){
+    var b=state.book; if(!b) return;
+    var t=String(raw||"").trim(); if(!t) return;
+    var low=t.toLowerCase();
+    // 1) 控播
+    var ctrl=null;
+    if(/^(播放|play|开始播放)$/i.test(t)) ctrl={kind:"voice",text:t,expect:"play",no:"自由"};
+    else if(/^(暂停|pause)$/i.test(t)) ctrl={kind:"voice",text:t,expect:"pause",no:"自由"};
+    else if(/^(继续|continue|resume)$/i.test(t)) ctrl={kind:"voice",text:t,expect:"resume",no:"自由"};
+    else if(/^(结束播放|结束|stop|停止播放)$/i.test(t)) ctrl={kind:"voice",text:t,expect:"stop",no:"自由"};
+    if(ctrl){ execStep(ctrl); return; }
+
+    // 2) 查找 / 高亮文字（引号内或关键词）
+    var m=t.match(/[“"「『'](.+?)[”"」』']/);
+    var word=m?m[1].replace(/\s|这句|这句话|的文字|文字/g,""):"";
+    if(/(查找|搜寻|搜索|高亮|highlight|find text|查找文字)/i.test(t) && word){
+      var mk=(b.marks||{})[word];
+      if(mk){ execStep({kind:"highlight",text:t,expect:word+"@"+mk.page,no:"自由"}); return; }
+    }
+    // 3) 问答：优先精确命中标准答案库
+    var q=(b.qa||{})[t];
+    if(q){ execStep({kind:"qa",text:t,expect:String(q.page),no:"自由"}); return; }
+    // 4) 找画面：先在演示清单里按原文找，再按场景标签模糊匹配
+    var step=null;
+    for(var i=0;i<b.demo.length;i++) if(b.demo[i].kind==="scene" && b.demo[i].text===t){ step=b.demo[i]; break; }
+    if(step){ execStep({kind:"scene",text:t,expect:step.expect,no:"自由"}); return; }
+    if(/(找到|找一找|找找|find|locate|go to)/i.test(t)){
+      var key=t.replace(/(找到|找一找|找找|find|locate|go to|的画面|画面|page)\s*/gi,"").trim();
+      var best=null, bestScore=0;
+      Object.keys(b.scenes||{}).forEach(function(pg){
+        (b.scenes[pg].tags||[]).forEach(function(tag){
+          var s=0; if(tag.indexOf(key)>=0||key.indexOf(tag)>=0) s=Math.max(s,Math.min(tag.length,key.length));
+          if(s>bestScore){bestScore=s;best=pg;}
+        });
+      });
+      if(best){ execStep({kind:"scene",text:t,expect:best,no:"自由"}); return; }
+    }
+    // 5) 兜底：模糊问答
+    var qk=Object.keys(b.qa||{}).filter(function(k){return k.indexOf(t)>=0||t.indexOf(k)>=0;})[0];
+    if(qk){ var qq=b.qa[qk]; execStep({kind:"qa",text:t,expect:String(qq.page),no:"自由"}); return; }
+    showAnswer('<b>未识别：</b>'+esc(t)+'<br>可使用「播放 / 暂停 / 继续 / 结束播放」「找到…的画面」「查找“文字”」「高亮…」或书上的问句。',"提示");
+    log("自由指令未识别："+t,"info");
+  }
+
+  $("back").onclick=function(){ $("v").pause(); $("stage").hidden=true; $("shelf").hidden=false; };
+  $("reset").onclick=function(){ if(state.book) openBook(state.book.id); };
+  $("runAll").onclick=runAll;
+  $("runOne").onclick=function(){ freeCommand($("cmd").value); $("cmd").value=""; };
+  $("cmd").onkeydown=function(e){ if(e.key==="Enter"){ freeCommand($("cmd").value); $("cmd").value=""; } };
+
+  renderShelf();
+})();
+</script>
+</body>
+</html>

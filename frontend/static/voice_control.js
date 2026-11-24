@@ -1,14 +1,22 @@
-/* 语音控播：说「播放 / 暂停 / 继续」控制绘本动画。
+/* 语音助手：说话控制绘本，不止「播放 / 暂停 / 继续」。
+ *
+ * 支持的指令
+ * ----------
+ *   控播    播放 / 暂停 / 继续 / 重播本页
+ *   找关键字 找一找积木城堡 / 寻找关键字 城堡 / 哪里有小狗 / 关键字：吸尘器
+ *   翻页    翻到第三页 / 下一页 / 上一页 / 第 12 页
+ *   智能提问 讲讲这一页 / 为什么他哭了 / 哪一页有蛋糕
+ *            （没命中本地规则的问句交给后端 NLU，能判 find_scene 并跳页高亮）
  *
  * 设计要点
  * --------
  * 1. 常驻监听，不用一直按着；开关在播放器控制条上（用户手势里顺带解锁自动播放）。
  * 2. 双引擎：优先浏览器连续语音识别（延迟最低、不花云端额度），连续网络出错
  *    或浏览器不支持时自动降级到后端 /api/asr（硅基流动 SenseVoice，项目自有能力）。
- * 3. 降级引擎用 AnalyserNode 做简单音量门限，静音片段不上传，省请求也少误识别。
- * 4. 与「🎤 语音提问」共用麦克风：提问前 suspend()、问完 resume()，避免两个
- *    SpeechRecognition / MediaRecorder 互相抢占输入设备。
- * 5. parseCommand 是纯函数，可在 Node 里直接 require 做回归测试（UMD 包装）。
+ * 3. 降级引擎用 AnalyserNode 做音量门限，静音片段不上传。
+ * 4. 与「🎤 语音提问」共用麦克风：提问前 suspend()、问完 resume()。
+ *    语音识别出的「问句」是文字提问，直接走 /api/qa/stream，不再占用麦克风。
+ * 5. parseCommand 是纯函数，返回 {type, value}，可在 Node 里直接 require 回归。
  */
 (function (root, factory) {
   "use strict";
@@ -21,23 +29,114 @@
 
   /* ---------------- 中文指令解析 ----------------
      口语里会带语气词、也会被 ASR 写成同音字，这里都兜住。
-     顺序很重要：「暂停播放」里含「播放」，必须先判暂停。 */
+     顺序很重要：先判「找/翻页」（"继续找积木" 不该被当成继续播放），
+     再判控播；「暂停播放」里含「播放」，控播组内部必须先判暂停。 */
   var NEG_RE = /^(不要|不用|不需|禁止|取消|别(播放|暂停|继续|放动画|看动画))/;
   var PAUSE_RE = /(暂停|停下|停一下|停住|停一停|先停|停止|等等|稍等|别播|别放|等一下|歇一会|歇一下)/;
   var RESUME_RE = /(继续|接着|再放|恢复|放下去|接着放|继续放|再来|接上)/;
   var PLAY_RE = /((播|波|拨|博)(放|发)|开播|开始|放吧|放动画|看动画|放映|播吧|播放吧|^播$)/;
+  var REPLAY_RE = /(重播|重新播放|从头放|从头看|回到开头|回到本页开头|重来)/;
+  var NEXT_RE = /(下一页|往后翻|翻下一页|下一张|后一页|翻到后面)/;
+  var PREV_RE = /(上一页|往前翻|上一张|前一页|回到上一页|翻回上一页)/;
+  var FIND_RE = /(寻找|查找|搜一搜|搜一下|搜|找一找|找找|帮我找|找|查一下|查|哪里有|哪一页有|关键字|关键词)/;
+  var PAGE_RE = /(?:翻到|跳到|转到|去到|去|到第|打开|看|放到|翻)第?([零〇一二两三四五六七八九十百\d]+)页/;
+  var ONLY_PAGE_RE = /^第?([零〇一二两三四五六七八九十百\d]+)页$/;
+  var IN_PAGE_RE = /^(.+?)(?:在哪里|在哪一页|在哪|在什么地方)$/;
+  // 只有带疑问/请求信号的完整句子才当作提问，避免把闲聊也送去问答
+  var ASK_RE = /(吗|呢|吧|为什么|什么|谁|哪|怎么|怎样|如何|告诉|讲讲|说说|问一下|想知道|是不是|有没有|能不能|可以吗|讲一讲|介绍一下|\?|？|what|why|who|how|where|which|tell me|explain)/i;
+
+  var DIGIT = { "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3,
+                "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9 };
+
+  function norm(raw) {
+    return String(raw == null ? "" : raw)
+      .replace(/[\s，。！？、；;,.!?~…:："'“”‘’()（）]/g, "");
+  }
+
+  function toNum(s) {
+    s = String(s || "").trim();
+    if (/^\d+$/.test(s)) return parseInt(s, 10);
+    if (!s) return null;
+    if (s.indexOf("十") >= 0) {
+      var parts = s.split("十");
+      var a = parts[0] ? (DIGIT[parts[0]] == null ? 1 : DIGIT[parts[0]]) : 1;
+      var b = parts[1] ? (DIGIT[parts[1]] || 0) : 0;
+      return a * 10 + b;
+    }
+    if (s.indexOf("百") >= 0) {
+      var p = s.split("百");
+      return (DIGIT[p[0]] || 1) * 100 + (p[1] ? (toNum(p[1]) || 0) : 0);
+    }
+    var n = 0;
+    for (var i = 0; i < s.length; i++) {
+      if (DIGIT[s[i]] == null) return null;
+      n = n * 10 + DIGIT[s[i]];
+    }
+    return n || null;
+  }
+
+  function cleanKeyword(s) {
+    var k = String(s || "").trim();
+    var head = /^(一下|关键字|关键词|关于|有关|那个|这个|帮我|请|给我)+/;
+    var tail = /(在哪里|在哪一页|在哪|的画面|画面|这一页|那一页|帮我|请|给我|看一下|看看|一下|的|了|吧|啊|呢|吗|呀)+$/;
+    for (var i = 0; i < 3; i++) {
+      var prev = k;
+      k = k.replace(head, "").replace(tail, "").trim();
+      if (k === prev) break;
+    }
+    return k;
+  }
 
   function parseCommand(raw) {
-    var s = String(raw == null ? "" : raw)
-      .replace(/[\s，。！？、；;,.!?~…:："'“”‘’()（）]/g, "");
+    var s = norm(raw);
     if (!s || NEG_RE.test(s)) return null;
-    if (PAUSE_RE.test(s)) return "pause";
-    if (RESUME_RE.test(s)) return "resume";
-    if (PLAY_RE.test(s)) return "play";
+
+    // 1) 找关键字（"继续找积木" 也必须走这里，不能被「继续」抢走）
+    var m = s.match(FIND_RE);
+    if (m) {
+      var rest = s.slice(m.index + m[0].length)
+        .replace(/^(一下|关键字|关键词|的)+/, "");
+      var kw = cleanKeyword(rest);
+      if (kw) {
+        var onlyPage = kw.match(ONLY_PAGE_RE);
+        if (onlyPage) return { type: "page", value: toNum(onlyPage[1]) };
+        return { type: "find", value: kw };
+      }
+    }
+    m = s.match(IN_PAGE_RE);
+    if (m) {
+      var kw2 = cleanKeyword(m[1]);
+      if (kw2) return { type: "find", value: kw2 };
+    }
+
+    // 2) 翻页
+    if (NEXT_RE.test(s)) return { type: "next" };
+    if (PREV_RE.test(s)) return { type: "prev" };
+    m = s.match(PAGE_RE);
+    if (m) return { type: "page", value: toNum(m[1]) };
+    m = s.match(ONLY_PAGE_RE);
+    if (m) return { type: "page", value: toNum(m[1]) };
+
+    // 3) 重播本页（"再放一遍" 仍归 resume，兼容旧口令）
+    if (REPLAY_RE.test(s)) return { type: "replay" };
+
+    // 4) 控播
+    if (PAUSE_RE.test(s)) return { type: "pause" };
+    if (RESUME_RE.test(s)) return { type: "resume" };
+    if (PLAY_RE.test(s)) return { type: "play" };
+
+    // 5) 其余像提问的句子 → 后端 NLU 智能判意图（find_scene / qa）
+    if (s.length >= 4 && ASK_RE.test(s)) {
+      return { type: "ask", value: String(raw == null ? "" : raw).trim() };
+    }
     return null;
   }
 
-  var LABEL = { play: "开始播放", pause: "已暂停", resume: "继续播放" };
+  var LABEL = {
+    play: "开始播放", pause: "已暂停", resume: "继续播放",
+    replay: "重播本页", find: "找一找", page: "翻页",
+    next: "下一页", prev: "上一页", ask: "我来想想"
+  };
 
   function mount(opts) {
     var button = opts.button, status = opts.status, player = opts.player;
@@ -45,7 +144,7 @@
 
     var enabled = false, suspended = false, engine = null, switching = false;
     var restartTimer = null, loopTimer = null, netErr = 0;
-    var lastCmd = "", lastAt = 0;
+    var lastKey = "", lastAt = 0;
     var serverStream = null, audioCtx = null, analyser = null, raf = 0, peak = 0;
     var hasAnalyser = false, serverBusy = false;
 
@@ -79,7 +178,7 @@
     }
 
     /* 浏览器自动播放策略：语音命令是异步回调，首次 play() 会被拦。
-       在「开启语音控播」这次用户手势里静默 play→pause 预热一次即可。 */
+       在「开启语音助手」这次用户手势里静默 play→pause 预热一次即可。 */
     function unlockPlayback() {
       try {
         var wasMuted = player.muted;
@@ -92,38 +191,97 @@
       } catch (err) { /* 还没加载片源，忽略 */ }
     }
 
-    function handle(text, source) {
-      var cmd = parseCommand(text);
-      if (!cmd) return;
-      var now = Date.now();
-      if (cmd === lastCmd && now - lastAt < 1200) return;   // 同一句别连着触发两次
-      lastCmd = cmd; lastAt = now;
-      var label = LABEL[cmd];
+    function playCurrent(skipWindow) {
       try {
-        if (cmd === "pause") {
-          player.pause();
-          if (opts.pauseExtra) opts.pauseExtra();
-        } else {
+        if (!skipWindow) {
           // 整片兜底模式：本页播完了要回到本页起点再放，否则会串到下一页
           var win = opts.getWindow ? opts.getWindow() : null;
           if (win && win.end && (player.currentTime < (win.start || 0) - 0.1 ||
                                  player.currentTime >= win.end - 0.1)) {
             try { player.currentTime = (win.start || 0) + 0.03; } catch (err) {}
           }
-          var pr2 = player.play();
-          if (pr2 && typeof pr2.catch === "function") {
-            pr2.catch(function () {
-              setStatus("⚠️ 浏览器拦住了自动播放，点一下画面再试", "warn");
-            });
-          }
-          if (opts.playExtra) opts.playExtra();
         }
+        var pr2 = player.play();
+        if (pr2 && typeof pr2.catch === "function") {
+          pr2.catch(function () {
+            setStatus("⚠️ 浏览器拦住了自动播放，点一下画面再试", "warn");
+          });
+        }
+        if (opts.playExtra) opts.playExtra();
       } catch (err) { /* 播放器状态异常时不影响监听 */ }
-      setStatus("🎧 听到「" + String(text).slice(0, 14) + "」→ " + label +
+    }
+
+    function feedback(it, extra) {
+      switch (it.type) {
+        case "pause": return "好，先暂停～";
+        case "resume": return "好嘞，接着放～";
+        case "play": return "好，开始放啦～";
+        case "replay": return "好，这页从头再看一遍～";
+        case "find": return extra && extra.ok
+          ? "找到啦，在第 " + (extra.page || "?") + " 页～"
+          : "书里没找到，换个词试试？";
+        case "page": return "翻到第 " + (it.value || "?") + " 页啦～";
+        case "next": return "好，翻下一页～";
+        case "prev": return "好，回到上一页～";
+        case "ask": return "让我想想…";
+        default: return "好～";
+      }
+    }
+
+    function handle(text, source) {
+      var it = parseCommand(text);
+      if (!it) return;
+      var now = Date.now();
+      var key = it.type + ":" + (it.value || "");
+      if (key === lastKey && now - lastAt < 1500) return;
+      lastKey = key; lastAt = now;
+
+      var extra = null, note = "";
+      try {
+        switch (it.type) {
+          case "pause":
+            player.pause();
+            if (opts.pauseExtra) opts.pauseExtra();
+            break;
+          case "play":
+          case "resume":
+            playCurrent(false);
+            break;
+          case "replay":
+            var win = opts.getWindow ? opts.getWindow() : null;
+            try {
+              player.currentTime = (win && win.end ? (win.start || 0) : 0) + 0.03;
+            } catch (err) {}
+            playCurrent(true);
+            break;
+          case "find":
+            extra = opts.findKeyword ? opts.findKeyword(it.value) : null;
+            note = extra && extra.ok ? ("→ 第 " + (extra.page || "?") + " 页")
+                                     : "→ 没找到";
+            break;
+          case "page":
+            if (opts.gotoPage) note = opts.gotoPage(it.value, "abs") || "";
+            break;
+          case "next":
+          case "prev":
+            if (opts.gotoPage) {
+              note = opts.gotoPage(it.type === "next" ? 1 : -1, "rel") || "";
+            }
+            break;
+          case "ask":
+            // 文字提问直接走 /api/qa/stream，不再占用麦克风，
+            // 后端 NLU 会判 find_scene 并让前端跳页/高亮。
+            if (opts.ask) opts.ask(it.value);
+            break;
+        }
+      } catch (err) { /* 页面状态异常时不影响监听 */ }
+
+      setStatus("🎧 听到「" + String(text).slice(0, 14) + "」→ " +
+                LABEL[it.type] + (note ? " " + note : "") +
                 (source === "server" ? "（云端）" : ""), "hit");
-      say(cmd === "pause" ? "好，先暂停～" :
-          (cmd === "resume" ? "好嘞，接着放～" : "好，开始放啦～"));
-      if (opts.onCommand) opts.onCommand(cmd, text, label);
+      say(feedback(it, extra), it.type === "find" && !(extra && extra.ok)
+          ? "think" : "happy");
+      if (opts.onCommand) opts.onCommand(it, text, LABEL[it.type]);
     }
 
     /* ---------------- 引擎 1：浏览器连续识别 ---------------- */
@@ -137,8 +295,8 @@
         rec.interimResults = true;
         rec.maxAlternatives = 1;
         rec.onresult = function (e) {
-          // continuous=true 时 e.results 会累积整段历史，若从头拼会把几分钟前
-          // 说过的「暂停」再触发一次。只取本次新增(resultIndex 起)的那一段。
+          // continuous=true 时 e.results 会累积整段历史，只取本次新增那段，
+          // 否则几分钟前说过的「暂停」会被再触发一次。
           var txt = "";
           for (var i = e.resultIndex; i < e.results.length; i++) {
             txt += e.results[i][0].transcript;
@@ -156,7 +314,6 @@
           if (err === "not-allowed" || err === "service-not-allowed" || err === "audio-capture") {
             fail("麦克风权限没开：请在地址栏允许麦克风");
           }
-          // no-speech / aborted 会走 onend 自动重启，不用管
         };
         rec.onend = function () {
           if (enabled && !suspended && engine && engine.name === "browser" && !switching) {
@@ -164,11 +321,9 @@
           }
         };
         rec.start();
-        engine = {
-          name: "browser", rec: rec,
-          stop: function () { try { rec.stop(); } catch (err) {} }
-        };
-        setStatus("🎧 正在听…（说：播放 / 暂停 / 继续）", "listen");
+        engine = { name: "browser", rec: rec,
+                   stop: function () { try { rec.stop(); } catch (err) {} } };
+        setStatus("🎧 正在听…（播放/暂停/找一找/翻页/提问）", "listen");
         return true;
       } catch (err) { return false; }
     }
@@ -222,13 +377,11 @@
           tick();
           hasAnalyser = true;
         } catch (err) { hasAnalyser = false; }
-        engine = {
-          name: "server", stream: stream, ctx: audioCtx,
-          stop: function () {
-            stream.getTracks().forEach(function (t) { t.stop(); });
-          }
-        };
-        setStatus("🌐 云端识别中…（说：播放 / 暂停 / 继续）" +
+        engine = { name: "server", stream: stream, ctx: audioCtx,
+                   stop: function () {
+                     stream.getTracks().forEach(function (t) { t.stop(); });
+                   } };
+        setStatus("🌐 云端识别中…（播放/暂停/找一找/翻页/提问）" +
                   (reason ? " · " + reason : ""), "listen");
         loopTimer = setTimeout(recordOnce, 150);
       }).catch(function (err) {
@@ -245,10 +398,10 @@
       mr.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       mr.onstop = function () {
         var blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
-        var voiced = !hasAnalyser || peak > 0.012;    // 静音段不上传，省云端额度
+        var voiced = !hasAnalyser || peak > 0.012;    // 静音段不上传
         if (voiced && blob.size > 800 && !serverBusy && enabled && !suspended &&
             engine && engine.name === "server") {
-          serverBusy = true;      // 云端识别偶尔比一轮录音还慢，别把请求堆起来
+          serverBusy = true;
           setStatus("🌐 识别中…", "listen");
           fetch("/api/asr?session_id=voice_control", { method: "POST", body: blob })
             .then(function (r) { return r.json(); })
@@ -272,20 +425,20 @@
     /* ---------------- 开关 / 让麦 ---------------- */
     function enable() {
       enabled = true; suspended = false; netErr = 0;
-      lastCmd = ""; lastAt = 0;
+      lastKey = ""; lastAt = 0;
       button.classList.add("on");
-      button.textContent = "🎙️ 语音控播中";
+      button.textContent = "🎙️ 语音助手中";
       unlockPlayback();
       owlState("listen");
-      say("我在听啦～说『播放』『暂停』『继续』就能控制动画");
+      say("我在听啦～说『播放』『找一找积木』『翻到第三页』都行");
       if (!startBrowser()) startServer("浏览器不支持连续识别");
     }
     function disable() {
       enabled = false; suspended = false;
       stopEngine();
       button.classList.remove("on");
-      button.textContent = "🎙️ 语音控播";
-      setStatus("语音控播已关闭", "");
+      button.textContent = "🎙️ 语音助手";
+      setStatus("语音助手已关闭", "");
       owlState("idle");
       say("好，我不听啦～");
     }

@@ -311,7 +311,7 @@ async function loadBookshelf() {
       `<div class="book">
          <div class="icon">绘本</div>
          <div class="meta"><b>${b.name || b.id}</b>
-           <small>${b.story_topic || ""} ${b.main_role ? "· 主角：" + b.main_role : ""} ${b.created_at || ""}</small>
+           <small>${b.animation ? "🎬 动画版 · " : ""}${b.story_topic || ""} ${b.main_role ? "· 主角：" + b.main_role : ""} ${b.created_at || ""}</small>
          </div>
          <a class="read-link" href="/read.html?book=${encodeURIComponent(b.book_id || b.id)}">阅读 →</a>
        </div>`).join("")

@@ -111,6 +111,60 @@ def is_speakable(text: str, min_cn: int = 4) -> bool:
     return bad <= 2
 
 
+# ---------------- 阅读页展示净化 ----------------
+# 英文绘本的理解阶段偶尔会把中文场景描述、招牌碎片、拼音重影字写进
+# caption / vlm_description，直接显示在阅读页就是「乱码」。
+# 这里只对孩子真正看到的文本做收敛：中文书原样放行（零回归），
+# 英文书一律剔除汉字、中文标点、孤立大写招牌词与过短碎片。
+_CJK_DISPLAY = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]")
+_ALL_CAPS_JUNK = re.compile(r"^[A-Z\s]{1,14}$")
+
+
+def clean_display_text(text: str, english_only: bool = False) -> str:
+    """收敛阅读页要显示的文本。
+
+    english_only=False（中文绘本）：只去掉生成期内部记号，其余原样返回。
+    english_only=True （英文绘本）：中文描述、孤立招牌大字、单字母碎片
+    全部剔除，只留下成句的英文正文。
+    """
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"<SFX>.*?</SFX>", "", s, flags=re.S)
+    s = re.sub(r"<[^>]{0,60}>", "", s)
+    if not english_only:
+        return s.strip()
+    kept = []
+    for line in s.splitlines():
+        # 汉字/中文标点抠掉即可，别把同一行里的英文正文一起丢掉：
+        # "A green moon elf jumps out. 公主被吓了一跳" 应保留前半句。
+        line = _CJK_DISPLAY.sub(" ", line)
+        # 只去空白：英文句尾的 . ! ? 是正文的一部分，不能当标点残渣抹掉
+        line = re.sub(r"\s{2,}", " ", line).strip()
+        if not line or not re.search(r"[A-Za-z]{2,}", line):
+            continue                              # 纯中文描述/纯标点 → 整行丢
+        if _ALL_CAPS_JUNK.match(line):            # ISOORE / KEARATE / POPCORN
+            continue
+        if len(line) < 4:
+            continue
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
+def looks_english_book(captions) -> bool:
+    """按段级 caption 的汉字占比判断这是不是英文绘本。
+
+    中文绘本的 caption 几乎全是汉字；英文绘本即使混进一点中文噪声，
+    汉字占比也远低于 5%。判断不出来时一律按中文书处理（不改动展示）。
+    """
+    caps = [str(c or "") for c in captions]
+    if not caps:
+        return False
+    total = sum(len(c) for c in caps)
+    cn = sum(len(re.findall(r"[\u4e00-\u9fff]", c)) for c in caps)
+    return total > 0 and cn <= max(1, int(total * 0.05))
+
+
 # ---------------- OCR 噪声清洗 ----------------
 # 绘本页脚的出版信息、水印、页码装饰经常被 OCR 当成正文，读出来就是
 # "中中心""X8X五"这种怪词（用户反馈第 11 页语音说的字不对，就是这个）。

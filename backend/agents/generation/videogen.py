@@ -5,6 +5,7 @@
 
 import base64
 import os
+import re
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -32,6 +33,19 @@ def _encode(p: Path):
         return base64.b64encode(Path(p).read_bytes()).decode()
     except Exception:
         return None
+
+
+# 图生视频模型会把提示词里的中文当成「要写在画面上的字幕」直接画出来。
+# 英文绘本《Kung Fu Charlie》27 页全被烧进白色黑边的中文句子（"小明推着吸以
+# 准备在客厅里"），根因就是 old 分支把 narrative_event 拼进了 Story beat。
+# 这里做最后一道硬保险：任何中文（含中文标点）都不许进入提交给上游的提示词。
+_CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]+")
+_WS = re.compile(r"[ \t]{2,}")
+
+
+def _ascii_prompt(s: str) -> str:
+    """剔除汉字/中文标点，并压掉留下的空洞，保证提示词是纯视觉英文描述。"""
+    return _WS.sub(" ", _CJK.sub(" ", str(s or ""))).strip()
 
 
 def _prompt(shot: Dict) -> str:
@@ -121,10 +135,16 @@ def _prompt(shot: Dict) -> str:
                 f"One clear continuous action: {beat}. {tail} "
                 f"{count_lock}"
                 "No on-screen graphics or captions.")
+    # 原画直通：画面里本来就印着英文/中文正文，只许"活着"，不许改字，更不许
+    # 把剧情文本当成字幕写上去。**绝不把 event 拼进提示词**——实测中文
+    # narrative_event 会被 i2v 画成画面中部的白色黑边字幕，且否定句"no captions"
+    # 对它无效，反而诱发文字。事件只用于时间轴/问答，不用于生成视频。
     return ("Keep this exact children's book illustration unchanged and fully in frame, "
             "with all four corners visible. Only very subtle natural motion: characters "
-            "blink, breathe and smile slightly; soft light shimmer. Keep every printed "
-            f"letter and word exactly as drawn, do not redraw any text. Story beat: {event}")
+            "blink and breathe slightly, soft light shimmer. Keep every printed letter "
+            "and word exactly as drawn: do not redraw, erase, change or add any text. "
+            "Do not add any new words, letters, captions, subtitles, labels or "
+            "on-screen graphics anywhere in the picture.")
 
 
 def clip_key(page) -> str:
@@ -180,7 +200,7 @@ def generate_batch(items: List[Tuple], out_dir: Path,
             # 所以提交之间留间隔，并做短退避重试；409/5xx 的偶发失败也能救回来。
             for attempt in range(3):
                 try:
-                    rid = gen.submit(_prompt(shot),
+                    rid = gen.submit(_ascii_prompt(_prompt(shot)),
                                      image_ref=f"data:image/png;base64,{b64}")
                 except Exception as e:
                     log(f"[videogen] 第{page.page_no}页提交异常: {e}")

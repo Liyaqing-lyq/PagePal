@@ -429,6 +429,13 @@ def book_artifacts(book_id: str):
         from backend.services.text_clean import speakable
         return speakable(s).split("\n")[0][:120]
 
+    # 英文绘本：理解阶段偶尔把中文场景描述、招牌碎片写进 caption，
+    # 直接显示就是「乱码」。按段级 caption 判语言，英文书统一走展示净化；
+    # 中文书 english_only=False，展示逻辑与原来完全一致（零回归）。
+    from backend.services.text_clean import clean_display_text, looks_english_book
+    en_book = looks_english_book(
+        [getattr(s, "caption", "") or "" for s in segs.values()])
+
     pages = []
     for p in data["pages"]:
         no = int(p["page_no"])
@@ -439,16 +446,21 @@ def book_artifacts(book_id: str):
         seg = segs.get(no)
         rec = {
             "page_no": no,
-            "text": clean_text(seg.caption) if seg else clean_text(p.get("ocr_text", "")),
-            "scene": clean_scene(p.get("vlm_description", "")),
-            "characters": p.get("characters", []),
-            "ocr_text": p.get("ocr_text", ""),
+            "text": clean_display_text(
+                clean_text(seg.caption) if seg else clean_text(p.get("ocr_text", "")),
+                en_book),
+            "scene": clean_display_text(clean_scene(p.get("vlm_description", "")),
+                                        en_book),
+            "characters": [x for x in (clean_display_text(str(c), en_book)
+                                       for c in (p.get("characters") or [])) if x],
+            "ocr_text": clean_display_text(p.get("ocr_text", ""), en_book),
             "image_path": p.get("image_path", ""),
             "clip": None, "audio": None, "image": None,
             "t_start": seg.t_start if seg else 0.0,
             "t_end": seg.t_end if seg else 0.0,
             # 文字框：前端"高亮""查找"要按它画框，坐标是原图像素、左上角为原点。
-            "ocr_blocks": [{"text": b.get("text", ""), "bbox": b.get("bbox")}
+            "ocr_blocks": [{"text": clean_display_text(b.get("text", ""), en_book),
+                            "bbox": b.get("bbox")}
                            for b in (p.get("ocr_blocks") or []) if b.get("bbox")],
         }
         # 高亮/查找的框是"原页图"像素坐标，不能用 16:9 裁切后的关键帧；

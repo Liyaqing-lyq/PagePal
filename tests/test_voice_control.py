@@ -1,6 +1,6 @@
-"""语音控播回归测试：中文指令解析 + 前端接线 + 静态资源可访问。
+"""语音助手回归测试：智能指令解析 + 前端接线 + 静态资源可访问。
 
-对应用户需求「说话控制播放 / 暂停 / 继续」。
+对应用户需求「语音需要智能识别指令，如寻找关键字等，不止是控播」。
 voice_control.js 用 UMD 包装，Node 里可以直接 require 跑纯函数用例，
 不需要真的开麦克风或连后端 ASR。
 """
@@ -16,24 +16,54 @@ sys.path.insert(0, str(ROOT))
 JS = ROOT / "frontend" / "static" / "voice_control.js"
 READ_HTML = ROOT / "frontend" / "static" / "read.html"
 
-# (听到的文本, 期望指令)；覆盖口语、语气词、同音错字和否定句
+
+def _cmd(t, v=None):
+    return {"type": t} if v is None else {"type": t, "value": v}
+
+
+# (听到的文本, 期望指令)；覆盖控播、找关键字、翻页、智能提问、否定句与闲聊
 CASES = [
-    ("播放", "play"),
-    ("请播放", "play"),
-    ("开始播放吧", "play"),
-    ("波放", "play"),
-    ("放动画", "play"),
-    ("播吧", "play"),
-    ("暂停", "pause"),
-    ("暂停一下", "pause"),
-    ("暂停播放", "pause"),   # 含「播放」但必须先判暂停
-    ("停一下", "pause"),
-    ("别播了", "pause"),
-    ("继续", "resume"),
-    ("继续播放", "resume"),
-    ("接着放", "resume"),
-    ("再放一遍", "resume"),
-    ("不要暂停", None),      # 否定句不能误触发
+    # ---- 控播（原有能力不能退化） ----
+    ("播放", _cmd("play")),
+    ("请播放", _cmd("play")),
+    ("开始播放吧", _cmd("play")),
+    ("波放", _cmd("play")),
+    ("放动画", _cmd("play")),
+    ("播吧", _cmd("play")),
+    ("暂停", _cmd("pause")),
+    ("暂停一下", _cmd("pause")),
+    ("暂停播放", _cmd("pause")),   # 含「播放」但必须先判暂停
+    ("停一下", _cmd("pause")),
+    ("别播了", _cmd("pause")),
+    ("继续", _cmd("resume")),
+    ("继续播放", _cmd("resume")),
+    ("接着放", _cmd("resume")),
+    ("再放一遍", _cmd("resume")),
+    ("重播", _cmd("replay")),
+    ("从头放", _cmd("replay")),
+    # ---- 找关键字（本轮新增） ----
+    ("找一找积木城堡", _cmd("find", "积木城堡")),
+    ("寻找关键字 城堡", _cmd("find", "城堡")),
+    ("找找小狗", _cmd("find", "小狗")),
+    ("哪里有小狗", _cmd("find", "小狗")),
+    ("积木城堡在哪里", _cmd("find", "积木城堡")),
+    ("关键字：吸尘器", _cmd("find", "吸尘器")),
+    ("继续找积木", _cmd("find", "积木")),   # 不能被「继续」抢走
+    ("帮我找一下城堡", _cmd("find", "城堡")),
+    # ---- 翻页 ----
+    ("翻到第三页", _cmd("page", 3)),
+    ("跳到第 12 页", _cmd("page", 12)),
+    ("翻到第十页", _cmd("page", 10)),
+    ("第 5 页", _cmd("page", 5)),
+    ("下一页", _cmd("next")),
+    ("上一页", _cmd("prev")),
+    ("找一找第3页", _cmd("page", 3)),
+    # ---- 智能提问（交给后端 NLU） ----
+    ("讲讲这一页", _cmd("ask", "讲讲这一页")),
+    ("为什么他哭了", _cmd("ask", "为什么他哭了")),
+    ("小满是谁", _cmd("ask", "小满是谁")),
+    # ---- 不该触发 ----
+    ("不要暂停", None),
     ("取消播放", None),
     ("今天天气真好", None),
     ("", None),
@@ -69,12 +99,18 @@ def test_command_parsing():
 def test_static_asset_and_wiring():
     assert JS.exists(), "缺少 voice_control.js"
     html = READ_HTML.read_text(encoding="utf-8")
-    assert 'id="btn-voice"' in html, "控制条缺少语音控播开关"
+    assert 'id="btn-voice"' in html, "控制条缺少语音助手开关"
     assert 'id="voice-state"' in html, "缺少实时状态显示"
     assert "/static/voice_control.js" in html, "没有引入 voice_control.js"
-    assert "VoiceControl.mount(" in html, "没有初始化语音控播"
+    assert "VoiceControl.mount(" in html, "没有初始化语音助手"
     assert "voiceCtl.suspend()" in html and "voiceCtl.resume()" in html, \
         "语音提问没有做麦克风让路"
+    # 智能指令必须真的接到阅读页已有能力上
+    assert "findKeyword:" in html, "没有接「找一找」"
+    assert "findInBook(kw)" in html, "找关键字没有复用页面查找"
+    assert "gotoPage:" in html, "没有接翻页"
+    assert "goPage(i)" in html, "翻页没有落到页面切换"
+    assert "ask:" in html and "askQuestion(q)" in html, "没有接智能提问"
     # 后端静态目录必须就是 frontend/static，否则 /static/voice_control.js 404
     app_py = (ROOT / "backend" / "app.py").read_text(encoding="utf-8")
     assert 'app.mount("/static"' in app_py
@@ -87,6 +123,14 @@ def test_fallback_uses_project_asr():
     assert "/api/asr" in src
     assert "MediaRecorder" in src and "Analyser" in src
     assert "SpeechRecognition" in src
+
+
+def test_backend_nlu_supports_find_scene():
+    """智能提问的兜底：后端 NLU 必须能判 find_scene（跳页/高亮）。"""
+    nlu = (ROOT / "backend" / "agents" / "interaction" /
+           "query_nlu.py").read_text(encoding="utf-8")
+    assert "find_scene" in nlu
+    assert "找一找" in nlu
 
 
 if __name__ == "__main__":

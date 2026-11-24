@@ -609,8 +609,8 @@
       <button id="btn-next" class="page-btn">下一页 →</button>
       <button id="btn-auto" class="page-btn" title="打开后每页播完自动翻页">连播</button>
       <button id="btn-find" class="page-btn">找一找</button>
-      <button id="btn-voice" class="page-btn" title="开启后直接说『播放』『暂停』『继续』就能控制动画">🎙️ 语音控播</button>
-      <span class="voice-state" id="voice-state">说「播放 / 暂停 / 继续」控制动画</span>
+      <button id="btn-voice" class="page-btn" title="说『播放』『暂停』『找一找积木』『翻到第三页』『讲讲这一页』都能听懂">🎙️ 语音助手</button>
+      <span class="voice-state" id="voice-state">说「播放 / 找一找 / 翻页 / 提问」都能听懂</span>
     </div>
     <div class="find-bar" id="find-bar">
       <input id="find-input" placeholder="输入要找的字，比如：积木城堡">
@@ -1727,8 +1727,10 @@ async function identifyAt(x, y) {
 
 <script src="/static/voice_control.js"></script>
 <script>
-/* 说话控制播放 / 暂停 / 继续。
-   与「🎤 语音提问」共用一支麦克风：提问前让路、问完恢复，见下方 qaMicDone。 */
+/* 语音助手：控播之外，还能「找关键字 / 翻页 / 提问」。
+   与「🎤 语音提问」共用一支麦克风：提问前让路、问完恢复，见下方 qaMicDone。
+   识别出的问句是文字提问，直接走 /api/qa/stream（后端 NLU 判 find_scene
+   会跳页并高亮），不再占用麦克风。 */
 window.voiceCtl = VoiceControl.mount({
   button: $("btn-voice"),
   status: $("voice-state"),
@@ -1738,6 +1740,25 @@ window.voiceCtl = VoiceControl.mount({
   pauseExtra: () => { if (pageAudio && !pageAudio.paused) pageAudio.pause(); },
   say: (t, mood) => owl.say(t, { mood: mood || "happy", ttl: 3200 }),
   setOwlState: (s) => owl.setState(s),
+  // 找关键字：复用「找一找」，命中后把页码回报给语音助手做反馈
+  findKeyword: (kw) => {
+    if (!book || !kw) return { ok: false };
+    $("find-bar").classList.add("on");
+    $("find-input").value = kw;
+    findInBook(kw);
+    const m = ($("find-hit").textContent || "").match(/第\s*(\d+)\s*页/);
+    return { ok: !!m, page: m ? +m[1] : null };
+  },
+  // 翻页：abs = 第 N 页，rel = 上/下一页
+  gotoPage: (n, mode) => {
+    if (!book || !book.pages.length) return "";
+    let i = mode === "rel" ? pageIdx + n : n - 1;
+    i = Math.max(0, Math.min(i, book.pages.length - 1));
+    goPage(i);
+    return `第 ${i + 1} 页`;
+  },
+  // 智能提问：交给后端 NLU 判断问答 / 找画面
+  ask: (q) => { askQuestion(q); },
 });
 </script>
 </body>

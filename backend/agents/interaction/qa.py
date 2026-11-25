@@ -112,8 +112,8 @@ def answer(book_id: str, question: str, lang: str = "",
     # 这里直接给出与画面页码一致的标准答案，并挂上该页证据让前端同步跳页。
     # NLU 可能把短问句改写过，所以先用用户原话查一次，再用改写后的 query 兜底。
     from backend.services import scene_index as _scene_index
-    hit = (_scene_index.demo_answer(book_id, original)
-           or _scene_index.demo_answer(book_id, question))
+    hit = (_scene_index.demo_answer(book_id, original, lang)
+           or _scene_index.demo_answer(book_id, question, lang))
     if hit:
         _index = get_index()
         if book_id not in _index.segments:

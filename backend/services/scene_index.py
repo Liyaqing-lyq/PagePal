@@ -153,17 +153,28 @@ def lookup_text(book_id: str, word: str) -> Optional[dict]:
     return None
 
 
-def demo_answer(book_id: str, question: str) -> Optional[dict]:
-    """脚本固定问句 -> {answer, page, lang}；未登记返回 None 走通用 RAG。"""
+def demo_answer(book_id: str, question: str,
+                lang: str = "") -> Optional[dict]:
+    """脚本固定问句 -> {answer, page, lang}；未登记返回 None 走通用 RAG。
+
+    每条问答在 scene_index.json 里同时登记 answer_zh / answer_en，
+    lang 由「用户原话」判定后传入：中文问中文答、英文问英文答；同一个语义
+    换成另一种语言问（"他们为什么生气" vs "Why are they angry?"）也命中同一条。
+    """
     qa = book(book_id).get("qa") or {}
     nq = _norm(question)
     if not nq:
         return None
     for key, val in qa.items():
-        if _norm(key) == nq:
-            return {"answer": val.get("answer", ""),
-                    "page": int(val.get("page", 0)),
-                    "lang": val.get("lang", "en")}
+        # 脚本原句 + 预设里登记的中英同义问法（"哪部电影" -> "Which film?"）
+        candidates = [key] + list(val.get("aliases") or [])
+        if any(_norm(c) == nq for c in candidates):
+            want = lang if lang in ("zh", "en") else val.get("lang", "en")
+            ans = ((val.get("answer_zh") if want == "zh"
+                    else val.get("answer_en"))
+                   or val.get("answer", ""))
+            return {"answer": ans, "page": int(val.get("page", 0)),
+                    "lang": want}
     return None
 
 

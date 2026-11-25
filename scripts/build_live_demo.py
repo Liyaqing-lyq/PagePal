@@ -76,6 +76,8 @@ def build(out_dir):
 
     index = _load(ROOT / "data" / "scene_index.json")["books"]
     shelf = {b["book_id"]: b for b in _load(ROOT / "data" / "bookshelf.json")["books"]}
+    vp_path = ROOT / "data" / "voice_presets.json"
+    voice_presets = _load(vp_path)["books"] if vp_path.is_file() else {}
     books = []
 
     for spec in BOOKS:
@@ -135,6 +137,8 @@ def build(out_dir):
             "hotspots": hotspots,
             "qa": bi.get("qa") or {},
             "demo": bi.get("demo") or [],
+            # 50 步脚本编译出的语音预设白名单（含中英双语答案）
+            "presets": (voice_presets.get(bid, {}).get("presets") or []),
         })
         print(f"  {bid}: {len(pages)} 页图 / {len(bi.get('demo') or [])} 演示步骤 / "
               f"{final.stat().st_size/1048576:.2f} MB 成片")
@@ -148,6 +152,9 @@ def build(out_dir):
 
     # 纯标准库的 Range 服务器（MP4 跳转必需）+ 空依赖声明，便于作为 Python HTTP 服务发布
     shutil.copyfile(ROOT / "frontend" / "live_demo" / "serve.py", out_dir / "serve.py")
+    # 与主系统共用同一份预设白名单与容错匹配器，线上自由指令也走 50 步脚本
+    for js in ("voice_presets.js", "voice_control.js"):
+        shutil.copyfile(ROOT / "frontend" / "static" / js, out_dir / js)
     (out_dir / "requirements.txt").write_text(
         "# PagePal 演示站仅依赖 Python 标准库，无需安装第三方包\n", encoding="utf-8")
 

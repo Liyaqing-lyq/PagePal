@@ -112,12 +112,15 @@
 </main>
 
 <script src="demo_data.js"></script>
+<script src="voice_presets.js"></script>
+<script src="voice_control.js"></script>
 <script>
 (function(){
   "use strict";
   var D = window.DEMO_DATA || {books:[]};
   var $ = function(id){ return document.getElementById(id); };
-  var state = {book:null, page:null, manual:false, mark:null, done:{}, logLines:[]};
+  var state = {book:null, page:null, manual:false, mark:null, done:{},
+               logLines:[], lastWord:""};
 
   function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){
     return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
@@ -254,6 +257,7 @@
           break;
         case "text": case "highlight":
           var pe=parseExpect(e), mk=(b.marks||{})[pe.word];
+          if(pe.word && pe.word!=="这句话") state.lastWord=pe.word;
           if(mk){ state.manual=true; setPage(mk.page||pe.page,true); state.mark={word:pe.word,bbox:mk.bbox};
                   drawOverlay(); detail=(s.kind==="text"?"查找文字「":"高亮「")+pe.word+"」→ 第 "+(mk.page||pe.page)+" 页"; }
           else { seekPage(pe.page); detail="定位到 "+(pe.page||e)+" 页（无预置文字框）"; }
@@ -301,9 +305,42 @@
     tick();
   }
 
+  /* 预设白名单：识别结果先在本书 50 步脚本编译出的指令集里做容错最近邻匹配，
+     命中就执行确定动作 / 确定性答案；问答按「提问语种」选中文或英文回答。 */
+  function execPreset(pm,t){
+    var p=pm.preset, pg=pm.page||p.page;
+    if(p.type==="ask"){
+      var ans=(pm.lang==="en"?p.answer_en:p.answer_zh)||pm.answer||"";
+      if(pg) seekPage(pg);
+      showAnswer('<b>问：</b>'+esc(t)+'<br><b>答：</b>'+esc(ans),
+                 "出处：第 "+pg+" 页"+(pm.lang==="en"?" · English answer":" · 中文回答"));
+      log("预设命中 "+(p.no||"")+" 「"+t+"」→ "+(pm.lang==="en"?"英文":"中文")+"答案 · 第 "+pg+" 页","ok");
+      return;
+    }
+    if(p.type==="highlight_last"){
+      var w=state.lastWord||"";
+      if(w) execStep({no:"预设",text:t,kind:"highlight",expect:w+"@"+(pg||"")});
+      else showAnswer('<b>高亮这句话</b><br>请先查找或高亮一个词，我才知道是哪句哦。',"预设指令");
+      return;
+    }
+    var step={no:"预设",text:t,kind:"voice",expect:p.type};
+    if(p.type==="find"){ step.kind="scene"; step.expect=String(pg||""); }
+    else if(p.type==="find_text"||p.type==="highlight"){
+      step.kind=(p.type==="find_text")?"text":"highlight";
+      step.expect=String(p.value||"")+"@"+String(pg||"");
+    }
+    else if(p.type==="click"){ step.kind="click"; step.expect=String(p.value||"")+"@"+String(pg||""); }
+    else if(p.type==="replay"){ step.kind="voice"; step.expect="play"; }
+    execStep(step);
+  }
+
   function freeCommand(raw){
     var b=state.book; if(!b) return;
     var t=String(raw||"").trim(); if(!t) return;
+    if(window.VoiceControl && VoiceControl.matchPreset){
+      var pm=VoiceControl.matchPreset(t,b.id);
+      if(pm){ execPreset(pm,t); return; }
+    }
     var low=t.toLowerCase();
     // 1) 控播
     var ctrl=null;

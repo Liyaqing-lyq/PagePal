@@ -124,7 +124,7 @@ def test_static_asset_and_wiring():
     assert "findInBook(kw)" in html, "找关键字没有复用页面查找"
     assert "gotoPage:" in html, "没有接翻页"
     assert "goPage(i)" in html, "翻页没有落到页面切换"
-    assert "ask:" in html and "askQuestion(q)" in html, "没有接智能提问"
+    assert "ask:" in html and "askQuestion(q, preset)" in html, "没有接智能提问"
     assert "lastWord" in html and "q = q || lastWord" in html, \
         "「高亮这句话」没有接上一次查找的词"
     assert 'case "highlight_last":' in JS.read_text(encoding="utf-8"), \
@@ -149,6 +149,93 @@ def test_backend_nlu_supports_find_scene():
            "query_nlu.py").read_text(encoding="utf-8")
     assert "find_scene" in nlu
     assert "找一找" in nlu
+
+
+def test_preset_whitelist_full_coverage():
+    """两本 50 步脚本编译出的每一条预设，原句都必须命中且类型不跑偏。"""
+    script = (
+        "const V=require('./frontend/static/voice_control.js');"
+        "const P=require('./frontend/static/voice_presets.js');"
+        "var bad=[];"
+        "Object.keys(P.books).forEach(function(bid){"
+        "  P.books[bid].presets.forEach(function(p){"
+        "    var m=V.matchPreset(p.text,bid);"
+        "    if(!m||m.preset.type!==p.type) bad.push(bid+'/'+p.no+'/'+p.text);"
+        "  });"
+        "});"
+        "console.log(JSON.stringify(bad));"
+    )
+    bad = json.loads(_node(script))
+    assert not bad, "预设原句未命中: " + str(bad[:8])
+
+
+def test_preset_lang_follows_question():
+    """同一语义换成中文或英文问，答案必须用对应语种；ASR 误识也要救回。"""
+    cases = [
+        # (book_id, 听到的话, 期望 type, 期望 lang, 答案里应出现的关键片段)
+        ("cinema", "Which film?", "ask", "en", "Kung Fu Charlie"),
+        ("cinema", "which film", "ask", "en", "Kung Fu Charlie"),
+        ("cinema", "哪部电影", "ask", "zh", "功夫查理"),
+        ("cinema", "What food is there", "ask", "en", "popcorn"),
+        ("cinema", "有什么吃的", "ask", "zh", "爆米花"),
+        ("cinema", "PAUSE", "pause", "en", ""),
+        ("book_e317cdf3_redraw", "他们在搭什么？", "ask", "zh", "积木城堡"),
+        ("book_e317cdf3_redraw", "What are they building?", "ask", "en", "block castle"),
+        ("book_e317cdf3_redraw", "What happened?", "ask", "en", "Achoo"),
+        ("book_e317cdf3_redraw", "发生了什么", "ask", "zh", "阿嚏"),
+        ("book_e317cdf3_redraw", "Why are they angry?", "ask", "en", "blamed each other"),
+        ("book_e317cdf3_redraw", "他们为什么生气", "ask", "zh", "互相埋怨"),
+        ("book_e317cdf3_redraw", "波放", "play", "zh", ""),
+        ("book_e317cdf3_redraw", "找到搭九块积木的画面", "find", "zh", ""),
+    ]
+    payload = json.dumps(cases, ensure_ascii=False)
+    script = (
+        "const V=require('./frontend/static/voice_control.js');"
+        f"const c={payload};"
+        "console.log(JSON.stringify(c.map(function(x){"
+        "  var m=V.matchPreset(x[1],x[0]);"
+        "  return m?{t:m.preset.type,l:m.lang,a:m.answer}:null;"
+        "})));"
+    )
+    got = json.loads(_node(script))
+    for (bid, text, want_type, want_lang, frag), m in zip(cases, got):
+        assert m, f"{text!r} 未命中预设"
+        assert m["t"] == want_type, f"{text!r} -> {m['t']}，应为 {want_type}"
+        assert m["l"] == want_lang, f"{text!r} 语种 {m['l']}，应为 {want_lang}"
+        if frag:
+            assert frag.lower() in m["a"].lower(), \
+                f"{text!r} 答案缺 {frag!r}: {m['a'][:60]!r}"
+
+
+def test_preset_no_false_positive():
+    """闲聊与否定句不该被白名单误命中，要留给原有开放解析。"""
+    script = (
+        "const V=require('./frontend/static/voice_control.js');"
+        "const t=['今天天气真好','不要暂停','取消播放','讲讲这一页','小满是谁','',"
+        "'asdfgh'];"
+        "console.log(JSON.stringify(t.map(function(x){"
+        "  return V.matchPreset(x,'cinema')?'hit':null;})))"
+    )
+    got = json.loads(_node(script))
+    assert all(x is None for x in got), got
+
+
+def test_preset_wiring():
+    """阅读页 / 演示站 / 构建脚本都必须真的接上预设数据。"""
+    html = READ_HTML.read_text(encoding="utf-8")
+    assert "/static/voice_presets.js" in html, "阅读页没引入预设数据"
+    assert "getBookId:" in html, "没有按当前书查预设表"
+    assert "clickHotspot:" in html, "预设点击子步没接信息卡"
+    assert "VoiceControl.matchPreset(question" in html, "文本提问没走预设白名单"
+    js = JS.read_text(encoding="utf-8")
+    assert "PRESET_THRESHOLD" in js and "function matchPreset" in js
+    assert "answer_zh" in js and "answer_en" in js, "答案没有按语种选择"
+
+    live = (ROOT / "frontend" / "live_demo" / "index.html").read_text(encoding="utf-8")
+    assert 'src="voice_presets.js"' in live and 'src="voice_control.js"' in live
+    assert "execPreset(pm,t)" in live, "线上演示站没接预设命中"
+    build = (ROOT / "scripts" / "build_live_demo.py").read_text(encoding="utf-8")
+    assert '"presets"' in build and "voice_presets.js" in build
 
 
 if __name__ == "__main__":

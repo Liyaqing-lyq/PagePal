@@ -1090,7 +1090,7 @@ $("hist-mask").onclick = () => openHistory(false);
 $("parent-close").onclick = () => openParent(false);
 $("parent-mask").onclick = () => openParent(false);
 
-async function askQuestion(text) {
+async function askQuestion(text, preset) {
   if (qaStreaming) return;
   const question = (typeof text === "string" ? text : $("qa-input").value).trim();
   if (!question) return;
@@ -1107,6 +1107,37 @@ async function askQuestion(text) {
   owl.say(isEn() ? "Let me look through the book…" : "让我翻翻书找一找…",
           { mood: "think", ttl: 8000 });
   let answer = "";
+
+  /* 演示脚本预设白名单：语音识别或文本输入命中两本 50 步脚本里的句子时，
+     直接用登记好的确定性答案，按「提问语种」选 zh/en，不再走 NLU/RAG；
+     未命中才继续下面的流式问答，原有能力不退化。 */
+  if (!preset && window.VoiceControl && VoiceControl.matchPreset) {
+    preset = VoiceControl.matchPreset(question, book && book.book_id);
+  }
+  if (preset) {
+    const pAnswer = preset.answer || "";
+    const pPage = preset.page || null;
+    qaLang = preset.lang === "en" ? "en" : "zh";
+    $("qa-answer").innerHTML = qaAnswerHtml(pAnswer);
+    $("qa-sources").innerHTML = pPage
+      ? `<button class="src" data-page="${pPage}">${isEn() ? "Page " : "第"}${pPage}${isEn() ? "" : "页"}</button>`
+      : "";
+    $("qa-sources").querySelectorAll(".src").forEach(el => el.onclick = () => {
+      const idx = book.pages.findIndex(p => p.page_no === +el.dataset.page);
+      if (idx >= 0) turnTo(idx);
+    });
+    if (pPage) {
+      const idx = book.pages.findIndex(p => p.page_no === +pPage);
+      if (idx >= 0) turnTo(idx);
+    }
+    owl.say(isEn()
+      ? (pPage ? `Found it! The answer is on page ${pPage}.` : "Here's the answer!")
+      : (pPage ? `找到啦！答案就在第 ${pPage} 页。` : "找到啦，你看看对不对？"),
+      { mood: "happy", ttl: 9000 });
+    qaStreaming = false;
+    $("qa-send").disabled = false;
+    return;
+  }
 
   try {
     const resp = await fetch("/api/qa/stream", {
@@ -2006,6 +2037,7 @@ async function identifyAt(x, y) {
 }
 </script>
 
+<script src="/static/voice_presets.js"></script>
 <script src="/static/voice_control.js"></script>
 <script>
 /* 语音助手：控播之外，还能「找关键字 / 翻页 / 提问」。
@@ -2016,6 +2048,8 @@ window.voiceCtl = VoiceControl.mount({
   button: $("btn-voice"),
   status: $("voice-state"),
   player: $("player"),
+  // 预设白名单按当前书查表：中英文两本各有自己的 50 步指令集
+  getBookId: () => (book && book.book_id) || "",
   getWindow: () => ({ start: pageStart, end: pageEnd }),
   // 朗读音频与画面同步暂停（说「暂停」时别让旁白还在念）
   pauseExtra: () => { if (pageAudio && !pageAudio.paused) pageAudio.pause(); },
@@ -2040,8 +2074,21 @@ window.voiceCtl = VoiceControl.mount({
     goPage(i);
     return `第 ${i + 1} 页`;
   },
-  // 智能提问：交给后端 NLU 判断问答 / 找画面
-  ask: (q) => { askQuestion(q); },
+  // 智能提问：命中预设时 preset 带 {lang, answer, page}，直接渲染确定性答案；
+  // 没命中仍交给后端 NLU 判断问答 / 找画面，原有能力不退化。
+  ask: (q, preset) => { askQuestion(q, preset); },
+  // [点击] 子步也能用语音触发：跳到该页并弹出对应物体信息卡
+  clickHotspot: (hid, pageNo) => {
+    if (!book || !hid) return { ok: false };
+    const idx = book.pages.findIndex(p => p.page_no === +(pageNo || 0));
+    if (idx < 0) return { ok: false };
+    if (idx !== pageIdx) goPage(idx);
+    const p = book.pages[idx];
+    const h = (p.hotspots || []).find(x => x.id === hid);
+    if (!h) return { ok: false };
+    setTimeout(() => activateHotspot(h), 150);
+    return { ok: true, page: +(pageNo || 0) };
+  },
 });
 </script>
 </body>

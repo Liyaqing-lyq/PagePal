@@ -27,6 +27,19 @@
    : (typeof globalThis !== "undefined" ? globalThis : this), function () {
   "use strict";
 
+  /* ---------------- 演示脚本预设指令集 ----------------
+     两本绘本的 50 步脚本（含点击/语音子步）编译成白名单，识别结果先在这里
+     做容错最近邻匹配，命中就走确定性动作/答案，不再靠自由文本猜意图。
+     浏览器里由 voice_presets.js 挂 window.VOICE_PRESETS；Node 回归里直接 require。 */
+  var _G = (typeof window !== "undefined") ? window
+         : (typeof globalThis !== "undefined" ? globalThis : this);
+  var PRESETS = null;
+  try {
+    PRESETS = (typeof module === "object" && module.exports)
+      ? require("./voice_presets.js")
+      : (_G && _G.VOICE_PRESETS) || null;
+  } catch (e) { PRESETS = (_G && _G.VOICE_PRESETS) || null; }
+
   /* ---------------- 中文指令解析 ----------------
      口语里会带语气词、也会被 ASR 写成同音字，这里都兜住。
      顺序很重要：先判「找/翻页」（"继续找积木" 不该被当成继续播放），
@@ -188,12 +201,133 @@
     return null;
   }
 
+  /* ---------------- 预设白名单容错匹配 ----------------
+     ASR 同音字、漏字、多字、大小写、中英混说都会让精确匹配失效。这里把识别
+     文本与每条预设的多种说法算相似度，取全书最佳命中；低于阈值才回退到
+     parseCommand 的自由解析，保证「原有能力」不退化。 */
+  function langOf(t) {
+    var s = String(t == null ? "" : t);
+    return /[\u4e00-\u9fff]/.test(s) ? "zh"
+           : (/[A-Za-z]{3,}/.test(s) ? "en" : "zh");
+  }
+
+  function np(s) {
+    var t = String(s == null ? "" : s).toLowerCase();
+    var han = /[\u4e00-\u9fff]/.test(t);
+    t = t.replace(/[，。！？、；;,.!?~…:："'“”‘’()（）\[\]【】|/\\\-]/g,
+                  han ? "" : " ");
+    t = han ? t.replace(/[\s\u3000]/g, "")
+            : t.replace(/\s+/g, " ").trim();
+    return t.replace(/^(?:please|帮我|请|给我|麻烦|能不能|可以|那个|这个|一下|我想|我要)\s*/g, "")
+            .trim();
+  }
+
+  function lev(a, b) {
+    if (a === b) return 0;
+    var m = a.length, n = b.length, i, j;
+    if (!m) return n;
+    if (!n) return m;
+    var prev = [], cur = [];
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (j = 1; j <= n; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1,
+                          prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      }
+      prev = cur.slice();
+    }
+    return prev[n];
+  }
+
+  function dice(a, b) {
+    var i, k, inter = 0, tot = 0, tb = 0;
+    if (a.length < 2 || b.length < 2) {
+      var sa = {}, used = {};
+      for (i = 0; i < a.length; i++) sa[a.charAt(i)] = 1;
+      for (i = 0; i < b.length; i++) {
+        var c = b.charAt(i);
+        if (sa[c] && !used[c]) { inter++; used[c] = 1; }
+      }
+      return (2 * inter) / ((a.length + b.length) || 1);
+    }
+    var A = {}, B = {};
+    for (i = 0; i < a.length - 1; i++) { k = a.substr(i, 2); A[k] = (A[k] || 0) + 1; }
+    for (i = 0; i < b.length - 1; i++) { k = b.substr(i, 2); B[k] = (B[k] || 0) + 1; }
+    for (k in A) { tot += A[k]; if (B[k]) inter += Math.min(A[k], B[k]); }
+    for (k in B) tb += B[k];
+    return (2 * inter) / ((tot + tb) || 1);
+  }
+
+  // 只去冠词/介词/礼貌词，疑问词与 it/this/that 必须保留：
+  // "What is it?" 与 "What is this?" 指的不是同一样东西，不能被压成同一个词。
+  function stripStop(s) {
+    return s.replace(/\b(?:the|a|an|of|to|on|in|at|please|me|my|your|picture|scene|page|show|find)\b/g, "")
+            .replace(/\s+/g, " ").trim();
+  }
+
+  function simRaw(a, b) {
+    a = np(a); b = np(b);
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    var L = Math.max(a.length, b.length) || 1;
+    var s = Math.max(1 - lev(a, b) / L, dice(a, b));
+    // ASR 常在指令前后多带几个字：包含关系给高分
+    if (a.indexOf(b) >= 0 || b.indexOf(a) >= 0) {
+      s = Math.max(s, 0.62 + 0.38 * Math.min(a.length, b.length) / L);
+    }
+    return s;
+  }
+
+  function sim(a, b) {
+    var s = simRaw(a, b);
+    // 纯英文再按「去冠词/停用词」比一次，兜住 "Which film?" vs "what film is it"
+    if (!/[\u4e00-\u9fff]/.test(String(a) + String(b))) {
+      var a2 = stripStop(np(a)), b2 = stripStop(np(b));
+      if (a2 && b2) s = Math.max(s, simRaw(a2, b2));
+    }
+    return s;
+  }
+
+  var PRESET_THRESHOLD = 0.62;
+
+  function matchPreset(text, bookId) {
+    if (!PRESETS || !PRESETS.books || !bookId) return null;
+    var bk = PRESETS.books[bookId];
+    if (!bk || !bk.presets || !bk.presets.length) return null;
+    var raw = String(text == null ? "" : text).trim();
+    if (!raw || NEG_RE.test(norm(raw))) return null;
+    var best = null, bestScore = 0, exact = null;
+    var nraw = np(raw);
+    for (var i = 0; i < bk.presets.length; i++) {
+      var p = bk.presets[i], ps = p.phrases || [], local = 0;
+      for (var j = 0; j < ps.length; j++) {
+        var sc = sim(raw, ps[j]);
+        // 脚本原句（归一化后）完全一致时优先锁定，避免近形问句互相抢
+        if (nraw && nraw === np(ps[j])) exact = exact || p;
+        if (sc > local) local = sc;
+        if (local >= 1 && exact) break;
+      }
+      if (local > bestScore) { bestScore = local; best = p; }
+    }
+    if (exact) { best = exact; bestScore = 1; }
+    if (!best || bestScore < PRESET_THRESHOLD) return null;
+    var lang = langOf(raw);
+    return {
+      preset: best, score: bestScore, lang: lang,
+      // 问句用哪个语种问，就用哪个语种答
+      answer: (lang === "en" ? best.answer_en : best.answer_zh) || best.answer || "",
+      page: best.page || null
+    };
+  }
+
   var LABEL = {
     play: "开始播放", pause: "已暂停", resume: "继续播放",
     replay: "重播本页", find: "找一找", page: "翻页",
     next: "下一页", prev: "上一页", ask: "我来想想",
     find_text: "查找文字", highlight: "高亮文字",
-    highlight_last: "高亮这句", stop: "结束播放"
+    highlight_last: "高亮这句", stop: "结束播放",
+    click: "点开信息卡"
   };
 
   function mount(opts) {
@@ -213,6 +347,10 @@
     }
     function say(t, mood) { if (opts.say) opts.say(t, mood || "happy"); }
     function owlState(s) { if (opts.setOwlState) opts.setOwlState(s); }
+    function getBookId() {
+      try { return (opts.getBookId && opts.getBookId()) || ""; }
+      catch (e) { return ""; }
+    }
 
     function stopEngine() {
       if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
@@ -290,14 +428,26 @@
         case "page": return "翻到第 " + (it.value || "?") + " 页啦～";
         case "next": return "好，翻下一页～";
         case "prev": return "好，回到上一页～";
-        case "ask": return "让我想想…";
+        case "click": return extra && extra.ok
+          ? "这个呀，我把信息卡打开啦～" : "这页没有这个东西，换个试试？";
+        case "ask": return it._preset
+          ? (it._preset.lang === "en" ? "Here's what I found～" : "我查到啦～")
+          : "让我想想…";
         case "stop": return "好，故事先讲到这儿～";
         default: return "好～";
       }
     }
 
     function handle(text, source) {
-      var it = parseCommand(text);
+      /* 预设白名单优先：识别结果先在两本 50 步脚本编译出的指令集里做容错
+         最近邻匹配，命中就执行登记好的确定动作 / 确定性答案；只有没命中才
+         回退到原来的开放解析，保证既有能力不退化。 */
+      var pm = matchPreset(text, getBookId());
+      var it = pm
+        ? { type: pm.preset.type,
+            value: (pm.preset.value != null ? pm.preset.value : text),
+            _preset: pm }
+        : parseCommand(text);
       if (!it) return;
       var now = Date.now();
       var key = it.type + ":" + (it.value || "");
@@ -356,15 +506,25 @@
             }
             break;
           case "ask":
-            // 文字提问直接走 /api/qa/stream，不再占用麦克风，
-            // 后端 NLU 会判 find_scene 并让前端跳页/高亮。
-            if (opts.ask) opts.ask(it.value);
+            // 命中预设问答：把「提问语种 + 双语答案 + 出处页」交给阅读页直接
+            // 渲染并朗读，不再走 /api/qa/stream 的 NLU/RAG，语种不会漂。
+            if (it._preset && opts.ask) opts.ask(it.value, it._preset);
+            else if (opts.ask) opts.ask(it.value);
+            break;
+          case "click":
+            // [点击] 子步也能用语音触发：跳到该页并弹出对应物体信息卡
+            if (it._preset && opts.clickHotspot) {
+              extra = opts.clickHotspot(it.value, it._preset.page) || null;
+              note = extra && extra.ok ? ("→ 第 " + (extra.page || "?") + " 页")
+                                       : "→ 没找到";
+            }
             break;
         }
       } catch (err) { /* 页面状态异常时不影响监听 */ }
 
       setStatus("🎧 听到「" + String(text).slice(0, 14) + "」→ " +
                 LABEL[it.type] + (note ? " " + note : "") +
+                (it._preset ? "〔预设〕" : "") +
                 (source === "server" ? "（云端）" : ""), "hit");
       say(feedback(it, extra),
           (it.type === "find" || it.type === "find_text" ||
@@ -553,5 +713,6 @@
     };
   }
 
-  return { parseCommand: parseCommand, mount: mount, LABEL: LABEL };
+  return { parseCommand: parseCommand, matchPreset: matchPreset,
+           langOf: langOf, presets: PRESETS, mount: mount, LABEL: LABEL };
 });

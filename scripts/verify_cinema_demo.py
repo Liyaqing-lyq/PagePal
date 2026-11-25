@@ -63,6 +63,49 @@ def _voice_parse(texts):
         tmp.unlink(missing_ok=True)
 
 
+def _preset_match(book, steps):
+    """把整本演示脚本交给 Node 的预设白名单匹配器，验证「按 50 条做识别」。"""
+    js = (
+        'const V = require(' + json.dumps(str(JS).replace("\\", "/")) + ');\n'
+        'const bid = ' + json.dumps(book) + ';\n'
+        'const cases = ' + json.dumps([s["text"] for s in steps],
+                                     ensure_ascii=False) + ';\n'
+        'console.log(JSON.stringify(cases.map(function(t){\n'
+        '  var m = V.matchPreset(t, bid);\n'
+        '  return m ? {type:m.preset.type, no:m.preset.no, lang:m.lang,\n'
+        '              answer:m.answer} : null;\n'
+        '})));\n'
+    )
+    tmp = ROOT / ".verify_preset.js"
+    tmp.write_text(js, encoding="utf-8")
+    try:
+        r = subprocess.run(["node", str(tmp)], capture_output=True,
+                           text=True, encoding="utf-8", timeout=60)
+        if r.returncode != 0:
+            raise RuntimeError("node 执行失败: " + (r.stderr or "")[-300:])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _expect_preset_type(st):
+    """演示步骤的 kind/expect 应对应到预设里的哪个执行类型。"""
+    k, e, text = st["kind"], st["expect"], st["text"]
+    if k == "voice":
+        return e
+    if k == "scene":
+        return "find"
+    if k == "text":
+        return "find_text"
+    if k == "highlight":
+        return "highlight_last" if "这句话" in text else "highlight"
+    if k == "qa":
+        return "ask"
+    if k == "click":
+        return "click"
+    return ""
+
+
 def _gate_headers():
     pw = ""
     env = ROOT / ".env"
@@ -144,6 +187,16 @@ def _wiring():
         ("read.html 按原页比例对齐热点/高亮层", "pg.page_w" in read_src),
         ("qa.answer 按用户原话接入离线答案", "demo_answer" in qa_src
          and "original" in qa_src),
+        # ---- 语音预设白名单（本轮新增）----
+        ("预设白名单数据两本齐全", (ROOT / "data" / "voice_presets.json").is_file()
+         and (ROOT / "frontend" / "static" / "voice_presets.js").is_file()),
+        ("read.html 引入预设数据并按书查表", "/static/voice_presets.js" in read_src
+         and "getBookId:" in read_src),
+        ("voice_control.js 实现预设容错匹配", "function matchPreset(" in js_src
+         and "PRESET_THRESHOLD" in js_src),
+        ("voice_control.js 答案按提问语种选", "answer_zh" in js_src
+         and "answer_en" in js_src and "langOf(raw)" in js_src),
+        ("qa.py 把提问语种传给离线答案", "demo_answer(book_id, original, lang)" in qa_src),
     ]
 
 
@@ -155,6 +208,7 @@ def verify(book, with_http=False):
     voice_texts = [s["text"] for s in steps if s["kind"] == "voice"]
     parsed = _voice_parse(voice_texts)
     voice_iter = iter(parsed)
+    preset_iter = iter(_preset_match(book, steps))
 
     from backend.app import book_artifacts
     artifacts = book_artifacts(book)
@@ -203,6 +257,20 @@ def verify(book, with_http=False):
                       f"证据 {[s.page_no for s in evidences]}")
         else:
             detail = "未知步骤类型"
+
+        # 每一步同时验证：语音识别结果能在这本 50 步预设白名单里命中，
+        # 且问句的答案语种 = 提问语种（中文问中文答 / 英文问英文答）。
+        pm = next(preset_iter)
+        want_type = _expect_preset_type(st)
+        preset_ok = bool(pm and pm.get("type") == want_type)
+        if kind == "qa":
+            want_lang = "zh" if re.search(r"[\u4e00-\u9fff]", st["text"]) else "en"
+            preset_ok = preset_ok and pm.get("lang") == want_lang
+            preset_ok = preset_ok and bool(pm.get("answer"))
+        if not preset_ok:
+            detail += " / 预设未命中或类型·语种不符"
+        ok = ok and preset_ok
+
         if not ok:
             fails.append((no, st["text"], detail))
         rows.append((no, "★" if st.get("required") else " ", kind, st["text"],

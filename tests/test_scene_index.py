@@ -70,6 +70,17 @@ def test_text_marks_and_hotspots():
                 assert _valid_bbox(h.get("bbox")), f"{book} p{page} 热点框不合法"
 
 
+def test_chinese_video_hotspot_boxes():
+    """中文重绘书动画画面 != 原书页图：4 个热点必须各有动画画面坐标。"""
+    cn = [h for sc in si.scenes(CN).values() for h in (sc.get("hotspots") or [])]
+    assert len(cn) == 4
+    for h in cn:
+        assert _valid_bbox(h.get("bbox_video")), f"{h.get('id')} 缺动画画面坐标"
+        assert h["bbox_video"] != h["bbox"], "两套坐标不应相同"
+    en = [h for sc in si.scenes(EN).values() for h in (sc.get("hotspots") or [])]
+    assert en and all("bbox_video" not in h for h in en), "英文书保持单坐标零回归"
+
+
 def test_demo_steps_and_answers():
     for book in (EN, CN):
         steps = si.demo_steps(book)

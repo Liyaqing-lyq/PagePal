@@ -1061,6 +1061,12 @@
                 0.96,
                 0.97
               ],
+              "bbox_video": [
+                0.39,
+                0.22,
+                0.54,
+                0.96
+              ],
               "title": "积木城堡 · Block Castle",
               "info": "小满和花花一块一块把积木叠成高高的城堡，数到九块还没倒。数字和块数是这本书里最重要的数学启蒙。\nHuahua and Xiaoman stack the blocks into a tall castle. Counting the blocks is the maths lesson of this book."
             }
@@ -1150,6 +1156,12 @@
                 0.37,
                 0.93
               ],
+              "bbox_video": [
+                0.38,
+                0.72,
+                0.51,
+                0.89
+              ],
               "title": "生日卡片 · Birthday Card",
               "info": "小满亲手画给花花的生日卡片，上面写着「花花生日快乐」。她有点担心花花会不会喜欢。\nXiaoman drew this birthday card for Huahua by hand, wondering whether Huahua would like it."
             },
@@ -1166,6 +1178,12 @@
                 0.36,
                 0.95,
                 0.7
+              ],
+              "bbox_video": [
+                0.55,
+                0.46,
+                0.86,
+                0.89
               ],
               "title": "黄米团 · Huangmituan",
               "info": "花花家的小狗叫黄米团，它叼起小满画的生日卡片，一路跑去找花花。\nHuangmituan is the family puppy. He picks up Xiaoman's card and runs to deliver it to Huahua."
@@ -1221,6 +1239,12 @@
                 0.38,
                 0.96,
                 0.97
+              ],
+              "bbox_video": [
+                0.8,
+                0.03,
+                0.98,
+                0.79
               ],
               "title": "积木城堡 · The Same Castle",
               "info": "结尾他们又搭起了同一座高高的积木城堡，一块、两块……一直到九块，这次「还不倒」。和开头第 2、3 页呼应。\nThey build the same tall castle again, block by block up to nine, and this time it will not fall — echoing the opening pages."

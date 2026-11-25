@@ -1243,7 +1243,8 @@ $("screen").addEventListener("click", async (e) => {
   if (e.clientY > rect.bottom - 48) return;
   // 屏幕坐标 → 图片实际显示区的归一化坐标（后端是按原图坐标识别的，
   // 直接把屏幕比例发过去，遇到上下黑边就会点到错位置）
-  const fit = imageFitRect();
+  const onPage = $("screen").classList.contains("show-page");
+  const fit = hotspotFitRect(onPage);
   const x = (e.clientX - rect.left - fit.left) / fit.w;
   const y = (e.clientY - rect.top - fit.top) / fit.h;
   if (x < 0 || x > 1 || y < 0 || y > 1) return;   // 点在黑边上，不当作点画面
@@ -1251,7 +1252,7 @@ $("screen").addEventListener("click", async (e) => {
   // 画面热点优先：点中电影海报 / 机器人 / 游戏机 / 爆米花 / 汽车时，
   // 直接暂停并弹信息卡，不必先打开「点画面提问」模式。
   const hot = (p.hotspots || []).find(h => {
-    const b = h.bbox || [0, 0, 1, 1];
+    const b = hotspotBox(h, onPage);
     return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
   });
   if (hot) { activateHotspot(hot); return; }
@@ -1622,12 +1623,40 @@ async function loadTouchHints(p) {
 function showPageImage(on) {
   $("screen").classList.toggle("show-page", !!on);
   fitHotLayer();
+  // 动画画面与原书页图是两套画面，切换时热点框必须换用对应坐标重画
+  const p = book && book.pages && book.pages[pageIdx];
+  if (hotspotVideoMode() && p) paintHotspots(p);
 }
 
 function clearHighlight() {
   $("hl-layer").innerHTML = "";
   $("find-hit").textContent = "";
   showPageImage(false);
+}
+
+/* 热点框：动画画面（16:9 重绘单幅）与原书页图（2:1 四格）内容完全不同，
+   必须用两套坐标。只有登记了 bbox_video 的书启用，英文书走原逻辑零回归。 */
+function fitVideoRect() {
+  const screen = $("screen"), v = screen.querySelector("video");
+  const sw = screen.clientWidth || 1, sh = screen.clientHeight || 1;
+  const W = (v && (v.videoWidth || 0)) || 0, H = (v && (v.videoHeight || 0)) || 0;
+  if (!W || !H) return imageFitRect();
+  const s = Math.min(sw / W, sh / H);
+  const w = W * s, h = H * s;
+  return { left: (sw - w) / 2, top: (sh - h) / 2, w, h };
+}
+
+function hotspotVideoMode() {
+  const p = book && book.pages && book.pages[pageIdx];
+  return !!p && (p.hotspots || []).some(h => h.bbox_video);
+}
+
+function hotspotBox(h, onPage) {
+  return (onPage ? h.bbox : (h.bbox_video || h.bbox)) || [0, 0, 1, 1];
+}
+
+function hotspotFitRect(onPage) {
+  return (hotspotVideoMode() && !onPage) ? fitVideoRect() : imageFitRect();
 }
 
 /* 页图/视频都是 object-fit: contain 显示的：2:1 的跨页图放进 16:9 屏幕后，上下各留约 5.5% 黑边。
@@ -1868,7 +1897,8 @@ function highlightText(q) {
 
 /* ---------------- 画面可点热点 ---------------- */
 function fitHotLayer() {
-  const r = imageFitRect(), l = $("hot-layer");
+  const onPage = $("screen").classList.contains("show-page");
+  const r = hotspotFitRect(onPage), l = $("hot-layer");
   if (!l) return;
   l.style.left = r.left + "px"; l.style.top = r.top + "px";
   l.style.width = r.w + "px"; l.style.height = r.h + "px";
@@ -1882,8 +1912,9 @@ function paintHotspots(p) {
   layer.classList.toggle("on", hs.length > 0);
   if (!hs.length) return;
   fitHotLayer();
+  const onPage = $("screen").classList.contains("show-page");
   hs.forEach(h => {
-    const [x0, y0, x1, y1] = h.bbox || [0, 0, 1, 1];
+    const [x0, y0, x1, y1] = hotspotBox(h, onPage);
     const d = document.createElement("div");
     d.className = "hs-box";
     d.style.left = (x0 * 100) + "%"; d.style.top = (y0 * 100) + "%";

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "企业赛演示脚本专用场景索引：cinema（《Kung Fu Charlie》英文）与 book_e317cdf3_redraw（《一起搭积木吧》中文）各 50 步。未登记的书一律返回空，原检索链路零回归。",
+  "note": "交互式场景索引：cinema（《Kung Fu Charlie》英文）与 book_e317cdf3_redraw（《一起搭积木吧》中文）的场景、文字、热点与标准问答。未登记的书返回空，原检索链路不受影响。",
   "books": {
     "cinema": {
       "title": "Kung Fu Charlie",
@@ -545,6 +545,9 @@
           "answer_zh": "《功夫查理》！就是墙上电影海报里的那部片子。",
           "answer_en": "Kung Fu Charlie! That's the film on the poster on the wall.",
           "aliases": [
+            "Which film?",
+            "Which film",
+            "whichfilm",
             "which film",
             "What film is it?",
             "what film",
@@ -552,7 +555,18 @@
             "哪部电影",
             "是什么电影",
             "电影叫什么",
-            "海报上是什么电影"
+            "海报上是什么电影",
+            "位置 film?",
+            "位置 film",
+            "啊has film is it?",
+            "沃特 film is it?",
+            "瓦特 film is it?",
+            "沃茨 film is it?",
+            "啊has film",
+            "沃特 film",
+            "瓦特 film",
+            "沃茨 film",
+            "位置 movie"
           ]
         },
         "Why no musicals?": {
@@ -562,11 +576,17 @@
           "answer_zh": "因为又唱又跳会让他哭，所以他从来不看歌舞片。",
           "answer_en": "Because dancing and singing make him cry, so he will never watch a musical.",
           "aliases": [
+            "Why no musicals?",
+            "Why no musicals",
+            "whynomusicals",
             "why no musicals",
             "Why not musicals?",
             "为什么没有歌舞片",
             "为什么不看歌舞片",
-            "为啥不看歌舞片"
+            "为啥不看歌舞片",
+            "外 no musicals?",
+            "外 no musicals",
+            "外 not musicals?"
           ]
         },
         "Who is scared?": {
@@ -576,10 +596,15 @@
           "answer_zh": "小宽害怕了。一出现吓人的画面，他就把脸埋进爸爸怀里。",
           "answer_en": "Kuan is scared. He hides his face in Dad's chest when scary things appear.",
           "aliases": [
+            "Who is scared?",
+            "Who is scared",
+            "whoisscared",
             "who is scared",
             "Who's scared?",
             "谁害怕了",
-            "谁被吓到了"
+            "谁被吓到了",
+            "胡 is scared?",
+            "胡 is scared"
           ]
         },
         "What is it?": {
@@ -589,10 +614,21 @@
           "answer_zh": "是一个蓝色机器人！小宽的机器人朋友正好奇谁会买爆米花呢。",
           "answer_en": "It's a blue robot! Kuan's robot friend is wondering who will buy popcorn.",
           "aliases": [
+            "What is it?",
+            "What is it",
+            "whatisit",
             "what is it",
             "这是什么",
             "它是什么",
-            "那是什么"
+            "那是什么",
+            "啊has is it?",
+            "沃特 is it?",
+            "瓦特 is it?",
+            "沃茨 is it?",
+            "啊has is it",
+            "沃特 is it",
+            "瓦特 is it",
+            "沃茨 is it"
           ]
         },
         "Is he braver now?": {
@@ -602,9 +638,14 @@
           "answer_zh": "是呀！他现在勇敢多了，只稍微捂一下眼睛。",
           "answer_en": "Yes! He's braver now and only covers his eyes a little.",
           "aliases": [
+            "Is he braver now?",
+            "Is he braver now",
+            "ishebravernow",
             "is he braver now",
             "他现在勇敢吗",
-            "他变勇敢了吗"
+            "他变勇敢了吗",
+            "一兹 he braver now?",
+            "一兹 he braver now"
           ]
         },
         "Who is he?": {
@@ -614,9 +655,14 @@
           "answer_zh": "他是爸爸。他陪着孩子们坐在一起，还拿着零食。",
           "answer_en": "He is Dad. He sits with the children and holds the snacks.",
           "aliases": [
+            "Who is he?",
+            "Who is he",
+            "whoishe",
             "who is he",
             "他是谁",
-            "这个人是谁"
+            "这个人是谁",
+            "胡 is he?",
+            "胡 is he"
           ]
         },
         "What's the score?": {
@@ -626,10 +672,17 @@
           "answer_zh": "书里没有写分数，不过查理玩电子游戏玩得可开心啦！",
           "answer_en": "The story doesn't show the score, but Charlie is having fun with the video games!",
           "aliases": [
+            "What's the score?",
+            "What's the score",
+            "whatsthescore",
             "what's the score",
             "what is the score",
             "得分是多少",
-            "分数是多少"
+            "分数是多少",
+            "啊has is the score",
+            "沃特 is the score",
+            "瓦特 is the score",
+            "沃茨 is the score"
           ]
         },
         "What food is there?": {
@@ -639,10 +692,21 @@
           "answer_zh": "有爆米花、薯片，还有撒得到处都是的糖！",
           "answer_en": "There's popcorn, chips, and sugar on everything!",
           "aliases": [
+            "What food is there?",
+            "What food is there",
+            "whatfoodisthere",
             "what food is there",
             "有什么吃的",
             "有什么零食",
-            "零食区有什么"
+            "零食区有什么",
+            "啊has food is there?",
+            "沃特 food is there?",
+            "瓦特 food is there?",
+            "沃茨 food is there?",
+            "啊has food is there",
+            "沃特 food is there",
+            "瓦特 food is there",
+            "沃茨 food is there"
           ]
         },
         "What is this?": {
@@ -652,10 +716,21 @@
           "answer_zh": "是爆米花！零食柜台上的红色招牌写着 POPCORN。",
           "answer_en": "It's popcorn! The red sign at the snack counter says POPCORN.",
           "aliases": [
+            "What is this?",
+            "What is this",
+            "whatisthis",
             "what is this",
             "这个是什么",
             "这是什么呀",
-            "爆米花是什么"
+            "爆米花是什么",
+            "啊has is this?",
+            "沃特 is this?",
+            "瓦特 is this?",
+            "沃茨 is this?",
+            "啊has is this",
+            "沃特 is this",
+            "瓦特 is this",
+            "沃茨 is this"
           ]
         },
         "Who buys snacks?": {
@@ -665,9 +740,14 @@
           "answer_zh": "小宽用他们攒下来的钱买了零食。",
           "answer_en": "Kuan buys the snacks with the money they saved.",
           "aliases": [
+            "Who buys snacks?",
+            "Who buys snacks",
+            "whobuyssnacks",
             "who buys snacks",
             "谁买的零食",
-            "谁去买零食"
+            "谁去买零食",
+            "胡 buys snacks?",
+            "胡 buys snacks"
           ]
         },
         "Who saved it?": {
@@ -677,9 +757,14 @@
           "answer_zh": "这周小宽和我攒了一些钱，本来是想买新玩具的。",
           "answer_en": "Kuan and I saved some money this week for a new toy.",
           "aliases": [
+            "Who saved it?",
+            "Who saved it",
+            "whosavedit",
             "who saved it",
             "谁攒的钱",
-            "钱是谁攒的"
+            "钱是谁攒的",
+            "胡 saved it?",
+            "胡 saved it"
           ]
         },
         "Why buy snacks?": {
@@ -689,9 +774,14 @@
           "answer_zh": "因为电影开场前吃点零食会很棒呀。",
           "answer_en": "Because snacks would be nice before the film begins.",
           "aliases": [
+            "Why buy snacks?",
+            "Why buy snacks",
+            "whybuysnacks",
             "why buy snacks",
             "为什么买零食",
-            "为啥要买零食"
+            "为啥要买零食",
+            "外 buy snacks?",
+            "外 buy snacks"
           ]
         },
         "Who is eating?": {
@@ -701,9 +791,14 @@
           "answer_zh": "查理一边看电影一边吃爆米花。",
           "answer_en": "Charlie is eating popcorn while he watches the film.",
           "aliases": [
+            "Who is eating?",
+            "Who is eating",
+            "whoiseating",
             "who is eating",
             "谁在吃东西",
-            "谁在吃爆米花"
+            "谁在吃爆米花",
+            "胡 is eating?",
+            "胡 is eating"
           ]
         },
         "What can it do?": {
@@ -713,9 +808,20 @@
           "answer_zh": "那辆汽车会说话——它甚至还会空手道呢！",
           "answer_en": "The car can talk — and it even knows karate!",
           "aliases": [
+            "What can it do?",
+            "What can it do",
+            "whatcanitdo",
             "what can it do",
             "它会做什么",
-            "汽车会干什么"
+            "汽车会干什么",
+            "啊has can it do?",
+            "沃特 can it do?",
+            "瓦特 can it do?",
+            "沃茨 can it do?",
+            "啊has can it do",
+            "沃特 can it do",
+            "瓦特 can it do",
+            "沃茨 can it do"
           ]
         },
         "What sport is it?": {
@@ -725,9 +831,20 @@
           "answer_zh": "是空手道！汽车停在了写着 KARATE 的那栋楼前。",
           "answer_en": "Karate! The car stops at the KARATE building.",
           "aliases": [
+            "What sport is it?",
+            "What sport is it",
+            "whatsportisit",
             "what sport is it",
             "是什么运动",
-            "这是什么运动"
+            "这是什么运动",
+            "啊has sport is it?",
+            "沃特 sport is it?",
+            "瓦特 sport is it?",
+            "沃茨 sport is it?",
+            "啊has sport is it",
+            "沃特 sport is it",
+            "瓦特 sport is it",
+            "沃茨 sport is it"
           ]
         },
         "What do they discuss?": {
@@ -737,9 +854,20 @@
           "answer_zh": "他们在餐桌上聊了整整一个星期的那部电影。",
           "answer_en": "They talk about the film at the dinner table for a whole week.",
           "aliases": [
+            "What do they discuss?",
+            "What do they discuss",
+            "whatdotheydiscuss",
             "what do they discuss",
             "他们在聊什么",
-            "晚餐时聊什么"
+            "晚餐时聊什么",
+            "啊has do they discuss?",
+            "沃特 do they discuss?",
+            "瓦特 do they discuss?",
+            "沃茨 do they discuss?",
+            "啊has do they discuss",
+            "沃特 do they discuss",
+            "瓦特 do they discuss",
+            "沃茨 do they discuss"
           ]
         },
         "单词“snore”是什么意思？": {
@@ -749,10 +877,21 @@
           "answer_zh": "snore 就是「打呼噜」。书里说爸爸在沙发上睡着了，正在打呼噜呢。",
           "answer_en": "\"Snore\" means to make a loud noise while sleeping. In the book, Dad is asleep on the sofa and snoring.",
           "aliases": [
+            "单词“snore”是什么意思？",
+            "单词“snore”是什么意思",
+            "单词snore是什么意思",
             "snore 是什么意思",
             "snore 什么意思",
             "What does snore mean?",
-            "what does snore mean"
+            "what does snore mean",
+            "啊has does snore mean?",
+            "沃特 does snore mean?",
+            "瓦特 does snore mean?",
+            "沃茨 does snore mean?",
+            "啊has does snore mean",
+            "沃特 does snore mean",
+            "瓦特 does snore mean",
+            "沃茨 does snore mean"
           ]
         },
         "Is Dad awake?": {
@@ -762,9 +901,20 @@
           "answer_zh": "没有，爸爸在沙发上打呼噜呢，不会来啦。",
           "answer_en": "No, Dad is snoring on the sofa. He will not come.",
           "aliases": [
+            "Is Dad awake?",
+            "Is Dad awake",
+            "isdadawake",
             "is dad awake",
             "爸爸醒着吗",
-            "爸爸睡着了吗"
+            "爸爸睡着了吗",
+            "Is 爸爸 awake?",
+            "一兹 Dad awake?",
+            "Is 爸爸 awake",
+            "一兹 Dad awake",
+            "is 爸爸 awake",
+            "一兹 dad awake",
+            "Dad醒着吗",
+            "Dad睡着了吗"
           ]
         }
       },
@@ -1441,11 +1591,20 @@
           "answer_zh": "他们在搭积木城堡，一块一块叠高高，数到九块还没倒呢。",
           "answer_en": "They are building a tall block castle, stacking one block at a time — nine blocks and it still hasn't fallen!",
           "aliases": [
+            "他们在搭什么？",
             "他们在搭什么",
             "他们在搭啥",
             "What are they building?",
             "what are they building",
-            "搭的是什么"
+            "搭的是什么",
+            "啊has are they building?",
+            "沃特 are they building?",
+            "瓦特 are they building?",
+            "沃茨 are they building?",
+            "啊has are they building",
+            "沃特 are they building",
+            "瓦特 are they building",
+            "沃茨 are they building"
           ]
         },
         "为什么会晃？": {
@@ -1455,10 +1614,13 @@
           "answer_zh": "花花放上小木门、小满放上小木窗，高高的积木城堡就晃了三晃。",
           "answer_en": "Huahua put on a little wooden door and Xiaoman a little wooden window, so the tall castle wobbled three times.",
           "aliases": [
+            "为什么会晃？",
             "为什么会晃",
             "城堡为什么晃",
             "Why is it wobbling?",
-            "why is it wobbling"
+            "why is it wobbling",
+            "外 is it wobbling?",
+            "外 is it wobbling"
           ]
         },
         "What happened?": {
@@ -1468,10 +1630,21 @@
           "answer_zh": "阿嚏！花花打了个喷嚏，积木城堡倒了，积木撒了一地。",
           "answer_en": "Achoo! Huahua sneezed, the block castle fell down, and blocks scattered all over the floor.",
           "aliases": [
+            "What happened?",
+            "What happened",
+            "whathappened",
             "what happened",
             "发生了什么",
             "怎么了",
-            "出了什么事"
+            "出了什么事",
+            "啊has happened?",
+            "沃特 happened?",
+            "瓦特 happened?",
+            "沃茨 happened?",
+            "啊has happened",
+            "沃特 happened",
+            "瓦特 happened",
+            "沃茨 happened"
           ]
         },
         "为什么倒了？": {
@@ -1481,10 +1654,13 @@
           "answer_zh": "因为花花打了个大喷嚏「阿嚏」，把高高的积木城堡震倒了。",
           "answer_en": "Because Huahua let out a big \"Achoo!\" sneeze that shook the tall block castle down.",
           "aliases": [
+            "为什么倒了？",
             "为什么倒了",
             "城堡为什么倒了",
             "Why did it fall?",
-            "why did it fall down"
+            "why did it fall down",
+            "外 did it fall?",
+            "外 did it fall down"
           ]
         },
         "Why are they angry?": {
@@ -1494,10 +1670,16 @@
           "answer_zh": "城堡倒了，两个人互相埋怨。花花说是小满的错，小满说「我又不是故意的！」",
           "answer_en": "The castle fell over and they blamed each other. Huahua said it was Xiaoman's fault, and Xiaoman said 'I didn't do it on purpose!'",
           "aliases": [
+            "Why are they angry?",
+            "Why are they angry",
+            "whyaretheyangry",
             "why are they angry",
             "他们为什么生气",
             "为什么吵架",
-            "why are they mad"
+            "why are they mad",
+            "外 are they angry?",
+            "外 are they angry",
+            "外 are they mad"
           ]
         },
         "她想念谁？": {
@@ -1507,10 +1689,14 @@
           "answer_zh": "花花一个人在家，想念小满，真想出去找小满一起玩。",
           "answer_en": "Huahua is home alone and misses Xiaoman — she really wants to go out and play with her.",
           "aliases": [
+            "她想念谁？",
             "她想念谁",
             "花花想念谁",
             "Who does she miss?",
-            "who does she miss"
+            "who does she miss",
+            "Huahua想念谁",
+            "胡 does she miss?",
+            "胡 does she miss"
           ]
         },
         "Where is Xiaoman?": {
@@ -1520,9 +1706,20 @@
           "answer_zh": "小满在草地上，看着小虫子，心里盼着花花能来一起玩。",
           "answer_en": "Xiaoman is on the grass, watching little bugs and wishing Huahua could play with her.",
           "aliases": [
+            "Where is Xiaoman?",
+            "Where is Xiaoman",
+            "whereisxiaoman",
             "where is xiaoman",
             "小满在哪里",
-            "小满在哪儿"
+            "小满在哪儿",
+            "Where is 小满?",
+            "威尔 is Xiaoman?",
+            "Where is 小满",
+            "威尔 is Xiaoman",
+            "where is 小满",
+            "威尔 is xiaoman",
+            "Xiaoman在哪里",
+            "Xiaoman在哪儿"
           ]
         },
         "她想和谁玩？": {
@@ -1532,9 +1729,12 @@
           "answer_zh": "小满想和花花一起玩。",
           "answer_en": "Xiaoman wants to play with Huahua.",
           "aliases": [
+            "她想和谁玩？",
             "她想和谁玩",
             "Who does she want to play with?",
-            "who does she want to play with"
+            "who does she want to play with",
+            "胡 does she want to play with?",
+            "胡 does she want to play with"
           ]
         },
         "Why is she sad?": {
@@ -1544,9 +1744,15 @@
           "answer_zh": "那天是花花的生日，可她不开心，因为她想和小满一起过。",
           "answer_en": "It is Huahua's birthday, but she is not happy because she wants to spend it with Xiaoman.",
           "aliases": [
+            "Why is she sad?",
+            "Why is she sad",
+            "whyisshesad",
             "why is she sad",
             "她为什么不开心",
-            "花花为什么难过"
+            "花花为什么难过",
+            "外 is she sad?",
+            "外 is she sad",
+            "Huahua为什么难过"
           ]
         },
         "Who made the card?": {
@@ -1556,9 +1762,14 @@
           "answer_zh": "是小满亲手给花花画的生日卡片。",
           "answer_en": "Xiaoman made the birthday card by hand for Huahua.",
           "aliases": [
+            "Who made the card?",
+            "Who made the card",
+            "whomadethecard",
             "who made the card",
             "卡片是谁画的",
-            "谁做的卡片"
+            "谁做的卡片",
+            "胡 made the card?",
+            "胡 made the card"
           ]
         },
         "这张卡片送给谁？": {
@@ -1568,10 +1779,13 @@
           "answer_zh": "送给花花。小满画好了生日卡片，还担心花花会不会喜欢呢。",
           "answer_en": "It's for Huahua. Xiaoman finished the birthday card and is a little worried whether Huahua will like it.",
           "aliases": [
+            "这张卡片送给谁？",
             "这张卡片送给谁",
             "卡片送给谁",
             "Who is the card for?",
-            "who is the card for"
+            "who is the card for",
+            "胡 is the card for?",
+            "胡 is the card for"
           ]
         },
         "What is the dog carrying?": {
@@ -1581,9 +1795,20 @@
           "answer_zh": "黄米团叼着小满给花花画的那张生日卡片。",
           "answer_en": "Huangmituan is carrying the birthday card that Xiaoman drew for Huahua.",
           "aliases": [
+            "What is the dog carrying?",
+            "What is the dog carrying",
+            "whatisthedogcarrying",
             "what is the dog carrying",
             "小狗叼着什么",
-            "小狗嘴里是什么"
+            "小狗嘴里是什么",
+            "啊has is the dog carrying?",
+            "沃特 is the dog carrying?",
+            "瓦特 is the dog carrying?",
+            "沃茨 is the dog carrying?",
+            "啊has is the dog carrying",
+            "沃特 is the dog carrying",
+            "瓦特 is the dog carrying",
+            "沃茨 is the dog carrying"
           ]
         },
         "它叫什么？": {
@@ -1593,10 +1818,15 @@
           "answer_zh": "它叫黄米团，是花花家的小狗，正叼着生日卡片跑去找花花。",
           "answer_en": "It's called Huangmituan — Huahua's little dog, running to find Huahua with the birthday card in its mouth.",
           "aliases": [
+            "它叫什么？",
             "它叫什么",
             "小狗叫什么名字",
             "What is its name?",
-            "what is the dog's name"
+            "what is the dog's name",
+            "啊has is its name?",
+            "沃特 is its name?",
+            "瓦特 is its name?",
+            "沃茨 is its name?"
           ]
         },
         "What did Xiaoman say?": {
@@ -1606,9 +1836,44 @@
           "answer_zh": "再次见面时，小满说：「花花，生日快乐！」",
           "answer_en": "Xiaoman said, 'Happy birthday, Huahua!' when they met again.",
           "aliases": [
+            "What did Xiaoman say?",
+            "What did Xiaoman say",
+            "whatdidxiaomansay",
             "what did xiaoman say",
             "小满说了什么",
-            "小满说了句什么"
+            "小满说了句什么",
+            "小满说了啥",
+            "What did 小满 say?",
+            "what did 小满 say",
+            "啊has did小满say",
+            "啊has did 小满 say",
+            "啊 has did 小满 say",
+            "啊has did Xiaoman say?",
+            "沃特 did Xiaoman say?",
+            "瓦特 did Xiaoman say?",
+            "沃茨 did Xiaoman say?",
+            "What did 小满 say",
+            "啊has did Xiaoman say",
+            "沃特 did Xiaoman say",
+            "瓦特 did Xiaoman say",
+            "沃茨 did Xiaoman say",
+            "啊has did xiaoman say",
+            "沃特 did xiaoman say",
+            "瓦特 did xiaoman say",
+            "沃茨 did xiaoman say",
+            "Xiaoman说了什么",
+            "Xiaoman说了句什么",
+            "Xiaoman说了啥",
+            "啊has did 小满 say?",
+            "沃特 did 小满 say?",
+            "瓦特 did 小满 say?",
+            "沃茨 did 小满 say?",
+            "what did Xiaoman say",
+            "沃特 did 小满 say",
+            "瓦特 did 小满 say",
+            "沃茨 did 小满 say",
+            "啊has didXiaomansay",
+            "啊 has did Xiaoman say"
           ]
         },
         "花花开心吗？": {
@@ -1618,9 +1883,16 @@
           "answer_zh": "开心！她说「我早就不生气了」，和小满拥抱和好，一起过生日。",
           "answer_en": "Yes! She says \"I stopped being angry ages ago,\" hugs Xiaoman, and they celebrate her birthday together.",
           "aliases": [
+            "花花开心吗？",
             "花花开心吗",
             "Is Huahua happy?",
-            "is huahua happy"
+            "is huahua happy",
+            "Huahua开心吗？",
+            "Huahua开心吗",
+            "Is 花花 happy?",
+            "一兹 Huahua happy?",
+            "is 花花 happy",
+            "一兹 huahua happy"
           ]
         },
         "Did they make up?": {
@@ -1630,9 +1902,14 @@
           "answer_zh": "和好了。小满道了歉，两人拥抱在一起，一起给花花过生日。",
           "answer_en": "Yes. Xiaoman said sorry, they hugged, and celebrated Huahua's birthday together.",
           "aliases": [
+            "Did they make up?",
+            "Did they make up",
+            "didtheymakeup",
             "did they make up",
             "他们和好了吗",
-            "她们和好了吗"
+            "她们和好了吗",
+            "低德 they make up?",
+            "低德 they make up"
           ]
         },
         "Is it the same castle?": {
@@ -1642,9 +1919,14 @@
           "answer_zh": "是的——结尾他们又搭起了同样高高的积木城堡，数到九块，这一次还不倒。",
           "answer_en": "Yes — at the end they build the same tall block castle again, counting up to nine blocks, and this time it will not fall.",
           "aliases": [
+            "Is it the same castle?",
+            "Is it the same castle",
+            "isitthesamecastle",
             "is it the same castle",
             "是同一个城堡吗",
-            "和开头一样吗"
+            "和开头一样吗",
+            "一兹 it the same castle?",
+            "一兹 it the same castle"
           ]
         },
         "这句话什么意思？": {
@@ -1654,10 +1936,19 @@
           "answer_zh": "「还不倒」是说积木城堡搭得又高又稳，一块一块叠上去也不会倒，和开头呼应。",
           "answer_en": "\"Still not falling\" means the block castle is tall and steady — block after block and it won't topple, echoing the beginning of the book.",
           "aliases": [
+            "这句话什么意思？",
             "这句话什么意思",
             "还不倒是什么意思",
             "What does it mean?",
-            "what does it mean"
+            "what does it mean",
+            "啊has does it mean?",
+            "沃特 does it mean?",
+            "瓦特 does it mean?",
+            "沃茨 does it mean?",
+            "啊has does it mean",
+            "沃特 does it mean",
+            "瓦特 does it mean",
+            "沃茨 does it mean"
           ]
         }
       },

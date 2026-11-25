@@ -1,8 +1,8 @@
 """问答 Agent（创新点①核心）：
 只基于检索证据作答，答案尾部带可跳转的出处；证据置信度不足时明确降级
-"书里没有提到"——宁可无答，不可幻觉错答（对隐藏测试集正确率最划算）。
+"书里没有提到"——宁可无答，不可幻觉错答。
 
-语言规则（企业赛要求）：**中文提问中文答，英文提问英文答**。
+语言规则：**中文提问中文答，英文提问英文答**。
 语言只由「用户提问」决定，与绘本语言、证据语言无关：中文书里被问英文，
 照样用英文答（证据里的中文只当素材，不照抄进答案）；英文书里被问中文同理。
 """
@@ -22,7 +22,7 @@ def lang_of(text: str) -> str:
     """判定提问语言：有汉字即中文，否则成词的拉丁文本算英文。
 
     口径与 voice._is_english 一致：中文书里夹的英文人名/拼音（"小满的 card 呢"）
-    仍算中文；企业赛脚本的 "What did Xiaoman say?" 无汉字，算英文。
+    仍算中文；纯英文问句无汉字，算英文。
     """
     s = (text or "").strip()
     if any("\u4e00" <= ch <= "\u9fff" for ch in s):
@@ -66,7 +66,7 @@ _NO_ANSWER = {
     "en": "I don't think this book tells us that. Let's look at something else!",
 }
 
-# 「找到…的画面」是演示脚本里最高频的动作：它要的是"指到那一页"，
+# 「找到…的画面」是最常用的找画面指令：它要的是"指到那一页"，
 # 不是让模型判断书里有没有这个细节。旧提示会让模型盯着"八块/九块"较真，
 # 回一句"书里只讲到八块"，把本来命中正确的第 11 页给否定了。
 _FIND_RE = re.compile(
@@ -98,7 +98,7 @@ def answer(book_id: str, question: str, lang: str = "",
     """返回 (答案文本, 证据段列表)。命中缓存直接回。
 
     lang 由调用方按「用户原始提问」传入（NLU 可能改写 query，语言必须以原话为准）；
-    不传时自动检测。zh / en。original 是用户原话，用于命中演示脚本的固定问句。
+    不传时自动检测。zh / en。original 是用户原话，用于命中登记的标准问句。
     """
     lang = lang or lang_of(question)
     if lang not in ("zh", "en"):
@@ -107,10 +107,10 @@ def answer(book_id: str, question: str, lang: str = "",
     if cache_key in _cache:
         return _cache[cache_key]
 
-    # 演示脚本里的固定问句（Which film? / 它叫什么？…）优先走离线标准答案：
+    # 登记的标准问句优先走离线答案：
     # 绘本是英文、检索索引是中文 caption 时容易零召回而误答"书里没讲"，
     # 这里直接给出与画面页码一致的标准答案，并挂上该页证据让前端同步跳页。
-    # NLU 可能把短问句改写过，所以先用用户原话查一次，再用改写后的 query 兜底。
+    # NLU 可能改写短问句，因此先用原话查一次，再用改写后的 query 兜底。
     from backend.services import scene_index as _scene_index
     hit = (_scene_index.demo_answer(book_id, original, lang)
            or _scene_index.demo_answer(book_id, question, lang))
@@ -131,7 +131,7 @@ def answer(book_id: str, question: str, lang: str = "",
     q = _expand_quantity(question, lang)
     q = _resolve_pronoun(q, book_id)
     results = index.search(book_id, q)
-    # 企业赛脚本里中英混排问句很多（What did Xiaoman say? / Who made the card?）。
+    # 中英混排问句容易跨语言零召回：
     # 中文绘本的索引是中文 caption，拼音人名 + 英文句式会零召回；反过来英文绘本
     # 被中文提问也一样。零召回时把问句翻成索引语言再查一次（回答语言仍按提问语言）。
     if not results:

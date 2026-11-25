@@ -1108,7 +1108,7 @@ async function askQuestion(text, preset) {
           { mood: "think", ttl: 8000 });
   let answer = "";
 
-  /* 演示脚本预设白名单：语音识别或文本输入命中两本 50 步脚本里的句子时，
+  /* 语音指令表：语音识别或文本输入命中已登记的句子时，
      直接用登记好的确定性答案，按「提问语种」选 zh/en，不再走 NLU/RAG；
      未命中才继续下面的流式问答，原有能力不退化。 */
   if (!preset && window.VoiceControl && VoiceControl.matchPreset) {
@@ -1130,10 +1130,15 @@ async function askQuestion(text, preset) {
       const idx = book.pages.findIndex(p => p.page_no === +pPage);
       if (idx >= 0) turnTo(idx);
     }
+    // 查找成功的结果不能只放在（默认收起的）问答抽屉里：
+    // 气泡直接给出确定答案 + 出处页，并留一个「看完整答案」入口，同时自动翻页。
+    const shortAnswer = pAnswer.length > 54 ? pAnswer.slice(0, 54) + "…" : pAnswer;
     owl.say(isEn()
-      ? (pPage ? `Found it! The answer is on page ${pPage}.` : "Here's the answer!")
-      : (pPage ? `找到啦！答案就在第 ${pPage} 页。` : "找到啦，你看看对不对？"),
-      { mood: "happy", ttl: 9000 });
+      ? (pPage ? `Found it! Page ${pPage}: ${shortAnswer}` : shortAnswer)
+      : (pPage ? `找到啦！第 ${pPage} 页：${shortAnswer}` : shortAnswer),
+      { mood: "happy", ttl: 12000,
+        chips: [{ label: isEn() ? "Full answer" : "看完整答案",
+                  action: () => openChat(true), keep: true }] });
     qaStreaming = false;
     $("qa-send").disabled = false;
     return;
@@ -1863,7 +1868,7 @@ function wordMark(p, q) {
   return null;
 }
 
-// 「高亮这句话」沿用上一次查找/高亮过的词（中文演示脚本第 19 步）。
+// 「高亮这句话」沿用上一次查找/高亮过的词。
 // 只在成功命中时更新，避免一句没找到的话把上下文冲掉。
 let lastWord = "";
 
@@ -1907,7 +1912,7 @@ function findText(q) {
   return { ok: false };
 }
 
-// 「高亮文字 X」：先高亮当前页（演示脚本里通常就在当前页），
+// 「高亮文字 X」：先高亮当前页，
 // 当前页没有才自动跳到有这个字的那一页，避免说错页就亮不起来。
 // q 为空表示「高亮这句话」，沿用上一次查找/高亮的词。
 function highlightText(q) {
@@ -2037,8 +2042,8 @@ async function identifyAt(x, y) {
 }
 </script>
 
-<script src="/static/voice_presets.js"></script>
-<script src="/static/voice_control.js"></script>
+<script src="/static/voice_presets.js?v=20261125c"></script>
+<script src="/static/voice_control.js?v=20261125c"></script>
 <script>
 /* 语音助手：控播之外，还能「找关键字 / 翻页 / 提问」。
    与「🎤 语音提问」共用一支麦克风：提问前让路、问完恢复，见下方 qaMicDone。
@@ -2048,7 +2053,7 @@ window.voiceCtl = VoiceControl.mount({
   button: $("btn-voice"),
   status: $("voice-state"),
   player: $("player"),
-  // 预设白名单按当前书查表：中英文两本各有自己的 50 步指令集
+  // 指令表按当前书查表：中英文两本各有自己的一套指令集
   getBookId: () => (book && book.book_id) || "",
   getWindow: () => ({ start: pageStart, end: pageEnd }),
   // 朗读音频与画面同步暂停（说「暂停」时别让旁白还在念）

@@ -27,7 +27,7 @@ PROMPT = (
 
 
 def erase_ai_mark(img: Image.Image) -> Image.Image:
-    """抹掉 Qwen-Image-Edit 自带的浅灰「AI 生成」角标。
+    """抹掉图像编辑模型自带的浅灰角标。
 
     角标固定叠在右下角、底色基本均匀，取该区域中位色把偏离像素填回去即可，
     不会破坏隔壁画面。

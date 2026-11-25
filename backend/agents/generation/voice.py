@@ -195,7 +195,7 @@ def render(shot: Dict, out_dir: Path, narrator_voice: Optional[str] = None) -> P
     if narrator_voice:
         voice_map["narrator"] = narrator_voice
 
-    # 配音严格依据原文（用户 2026-11-24 决定）：**系统不再编写人物对话**。
+    # 配音严格依据原文：系统不编写人物对话。
     # 音轨只由「原文旁白 + 音效」两类片段组成，line 这一档已整体删除，
     # 即使旧 shot_plan 里还留着 lines 字段也不会被读出来。
     seq = _plan_track(shot.get("narration", ""))
@@ -239,10 +239,8 @@ def _zh_len(s: str) -> int:
 def _plan_track(narration: str) -> list:
     """排出这一页的音轨顺序：[(kind, payload)]，kind ∈ {narr, sfx}。
 
-    **人物对话功能已整体删除**（用户 2026-11-24："完全依据原文生成配音就好了，
-    不要自己编人物对话了"）。过去这里会把 LLM 自编的 line 顶替掉旁白分句，
-    结果第 8 页生日页混进了第 7 页的"看小虫子"，属于串页。现在只把原文
-    旁白按标点切句，<SFX> 音效原样保留，绝不再引入任何非原文内容。
+    人物对话功能不启用，配音完全依据原文。音轨只把原文旁白按标点切句，
+    <SFX> 音效原样保留，不引入任何非原文内容。
     """
     seq = []
     for t, is_sfx in _split_sfx(narration or ""):

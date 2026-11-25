@@ -285,7 +285,7 @@ _INDOOR_RE = re.compile(
 def _clean_scene(scene: str) -> str:
     """把"叙事背景"从"画面描述"里剥掉。
 
-    实测教训：第 2 页的 scene_en 是 "indoor floor on a rainy day"，模型抓住
+    注意：第 2 页的 scene_en 是 "indoor floor on a rainy day"，模型抓住
     rainy day 就画成雨中户外草地，室内地板和积木全丢——天气是故事时间背景，
     不该出现在画面描述里。室内场景再补一句硬约束，把天空/雨/草地挡掉。
     """
@@ -308,7 +308,7 @@ def _ref_prompt(page: PageData, plan: Dict, on_page: List[CharacterCard],
                 bible: Dict, issues: Optional[List[str]] = None) -> str:
     """参考图重绘的提示词：短、直接、英文为主。
 
-    实测结论（同一页反复对比）：给 Qwen-Image-Edit 一长段带【分节标题】的中文
+    对比结果：给 Qwen-Image-Edit 一长段带【分节标题】的中文
     结构化提示，模型会挑着画、经常漏掉关键动作（打喷嚏、城堡倒都没画）；
     换成 3~5 句直接的英文编辑指令后，动作和表情都准确到位。
     所以这里只保留：画风一句、角色一句、场景一句、动作一句、数量一句、情绪一句。
@@ -348,7 +348,7 @@ def _ref_prompt(page: PageData, plan: Dict, on_page: List[CharacterCard],
         parts.append("Keep the same child proportions as in the reference: full body visible, "
                      "head about one quarter of body height, characters standing on the floor "
                      "in a normal room scale.")
-        # 实测教训（第 12 页）：描写"指着城堡"时，编辑模型在两只撑地的手之外
+        # 注意（第 12 页）：描写"指着城堡"时，编辑模型在两只撑地的手之外
         # 又补了第三只举起的手。编辑模型对手的数量没有常识，必须像数积木一样
         # 把"两只手"写死，并且要求它画完自己再数一遍。
         parts.append("Each human child has exactly TWO arms and TWO hands, and exactly "
@@ -470,7 +470,7 @@ def _ref_prompt(page: PageData, plan: Dict, on_page: List[CharacterCard],
                      "character, both children large enough to see their faces clearly.")
 
     parts.append("One continuous scene filling the whole frame.")
-    # 实测教训：第 7 页右镜头要"女孩蹲在草地上看虫子"，模型把她画成站在草坡顶端、
+    # 注意：第 7 页右镜头要"女孩蹲在草地上看虫子"，模型把她画成站在草坡顶端、
     # 脚下没有地面，整幅像悬空。人物与地面的接触关系要单独写死。
     parts.append("Characters are firmly grounded: standing, sitting or crouching on the "
                  "floor or grass, feet and body touching the ground, natural scale and "
@@ -522,7 +522,7 @@ def _img2img_prompt(page: PageData, plan: Dict, on_page: List[CharacterCard],
 def _scene_ref(page: PageData, out_dir: Path) -> Optional[str]:
     """取"参考图"：只裁出插画主体区域，不要整页版式。
 
-    实测教训：直接把整页原图当参考，模型会把版式一起重画——第 2 页原页是
+    注意：直接把整页原图当参考，模型会把版式一起重画——第 2 页原页是
     「左边大图 + 右边三个小分格」，生成结果也是左边两个女孩、右边三团色块，
     既不是完整场景，也没法做动画。绘本的版式（文字区、分格）属于**排版**，
     不属于画面内容，必须裁掉。

@@ -3,9 +3,7 @@ chcp 936 >nul
 cd /d "%~dp0"
 title PagePal 本地服务 (127.0.0.1:8300)
 
-rem 优先用项目自带虚拟环境（最稳，不受 WorkBuddy 升级影响）
 set "PY=%~dp0.venv\Scripts\python.exe"
-if not exist "%PY%" set "PY=C:/Users/85984/.workbuddy/binaries/python/versions/3.13.12/python.exe"
 if not exist "%PY%" set "PY=python"
 
 "%PY%" -c "import uvicorn" >nul 2>&1

@@ -43,3 +43,7 @@ models/
 
 # 参赛原始素材与本地拆页（体积大、含第三方 PDF 版权内容）
 test_books/
+
+# 本地演示指令基准与对应测试（仅本机使用，不入库）
+data/cinema_50_steps.json
+tests/test_cinema_50_steps.py

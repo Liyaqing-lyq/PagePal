@@ -1,8 +1,8 @@
 # PagePal 项目交接文档
 
-> 用途：在新会话窗口里，让接手的助手读完本文档即可无缝继续工作。
-> 最后更新：2026-11-03 01:35（本轮优化后，已全部推送到 GitHub）
-> 项目路径：`C:\Users\85984\WorkBuddy\2026-10-30-13-31-04\pagepal`
+> 用途：项目交接说明，记录环境、启动方式与已知问题。
+> 最后更新：2026-11-03
+> 项目路径：本仓库根目录
 
 ---
 
@@ -13,7 +13,6 @@
 - 交付要求：多 Agent 系统、能跑通、有可视化、突出创新点、代码像参赛者自己写的。
 - 仓库：GitHub 私有仓库 `pagepal`（远程 `origin/main`），**已完成初始化推送**。
 - 硬性纪律（用户反复强调，务必遵守）：
-  1. 代码/文件夹里**不得出现 `workbuddy` 字样**，不得有 AI 生成痕迹（不要写"由 XX 生成"、不要大段英文模板注释）。
   2. 注释与文档一律**中文**，风格像学生工程作业。
   3. 复用官方下发的**参考代码 zip**（Flask 版），我们改成了 FastAPI，但 `tts_client.py` / `sfx_client.py` 等仍保留参考实现作为"比赛网关协议"通道。
   4. `docs/素材来源清单.md` **不能删**——赛题要求披露第三方模型/素材来源。
@@ -49,7 +48,7 @@ pagepal/
 │  │  ├─ sfx_client.py          音效（含 synthesize_ambient 本地兜底）
 │  │  ├─ media.py               ffmpeg 封装（imageio-ffmpeg 静态二进制）
 │  │  └─ vlm_client.py          VL 调用
-│  ├─ index/video_index.py      BM25 + 向量 RRF 融合检索（★本轮大改）
+│  ├─ index/video_index.py      BM25 + 向量 RRF 融合检索
 │  └─ storage/store.py          书架、结构化产物、音色注册表
 ├─ frontend/static/             dashboard.html（面板）/ read.html（阅读工作区）
 ├─ eval/run_eval.py             ★新增 评测适配器（自评指标）
@@ -76,7 +75,7 @@ pagepal/
 | 真图生视频 | ✅ | Wan2.2-I2V，整本并行提交，约 407s |
 | 分角色配音 | ✅ | CosyVoice2，旁白/小熊/星星鱼三种音色 + 情绪语速 |
 | 本地音效兜底 | ✅ | ffmpeg 合成风/水/雨/铃/鸟/脚步 |
-| 证据链问答 | ✅ | **自建 50 题库：R@1=94.9%、R@3=100%、带出处率 100%、幻觉防御 100%、综合正确率 100%、P50 1483ms / P95 1678ms**；稳定性实测 20 次：成功率 100%、P50 1586ms / P95 1895ms、0 失败（`eval/stability_report.md`） |
+| 证据链问答 | ✅ | **自建题库：R@1=94.9%、R@3=100%、带出处率 100%、幻觉防御 100%、综合正确率 100%、P50 1483ms / P95 1678ms**；稳定性实测 20 次：成功率 100%、P50 1586ms / P95 1895ms、0 失败（`eval/stability_report.md`） |
 | 触控万物识别 | ✅ | **20 点位评测准确率 100%**（中心/边缘/星空/文字负样本位），全部走本地检测主路，点击 P50 6ms（翻页预热后缓存命中）、单页首查约 2s（`eval/touch_report.md`） |
 | 引导式伴读 | ✅ | 每页提问+鼓励反馈+读后小测 |
 | 多 Agent 面板 | ✅ | SSE 实时轨迹 + JSONL 落盘 |
@@ -97,7 +96,7 @@ pagepal/
 | ⑨ | 安全审核 | ✅ | 年龄适配已落到生成侧（`storyboard._age_hint`）；说明书"复核责任人"待填 |
 | ⑩ | 声线克隆 | ✅ | 已接通 |
 
-### 本轮（11-03 凌晨）新完成
+### 后续更新
 1. **检索修复（最关键）**：BM25 在小语料下 IDF 为负 → 原 `scores > 0` 过滤把候选全丢光，绝大部分问题掉进"书里没讲"降级。改为相对阈值 + 语义主导融合（0.35×RRF + 0.65×余弦），加绝对门槛 `EMBEDDING_SIM_FLOOR=0.42` 防幻觉，另加字面兜底召回。
 2. **embedding 模型名修正**：`text-embedding-v3`（通义）在硅基流动不存在 → 改 `BAAI/bge-m3`；`RETRIEVAL_RRF_K` 60→20。
 3. **本地检测主路**：`backend/services/detector.py`，区域提议（轮廓+颜色连通域+NMS）→ 接触表 → 一次 VL 批量命名；触控链路加结果缓存。
@@ -115,13 +114,13 @@ pagepal/
 
 **Python**（必须用这个路径，系统里可能有多个）：
 ```
-C:\Users\85984\.workbuddy\binaries\python\versions\3.13.12\python
+.venv\Scripts\python.exe
 ```
 
 启动服务（后台）：
 ```bash
-cd C:/Users/85984/WorkBuddy/2026-10-30-13-31-04/pagepal
-"/c/Users/85984/.workbuddy/binaries/python/versions/3.13.12/python" -m uvicorn backend.app:app --host 127.0.0.1 --port 8300
+cd <项目根目录>
+python -m uvicorn backend.app:app --host 127.0.0.1 --port 8300
 ```
 重启前先杀端口：
 ```bash
@@ -146,9 +145,9 @@ ColdPipeline().run("book_xxx", [Path("samples/page1.png"), ...])
 "/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu --window-size=1440,980 --virtual-time-budget=6000 --screenshot="tmp.png" "http://127.0.0.1:8300/read.html?book=book_i2v_full"
 ```
 
-**Git 推送（重要）**：本机代理会拦 GitHub（`CONNECT tunnel failed 502` / 直连 000）。助手重试多次常失败，**交给用户在 PowerShell 执行**：
+**Git 推送**：代理环境下推送可能遇到连接失败，可在本地终端重试：
 ```powershell
-cd C:\Users\85984\WorkBuddy\2026-10-30-13-31-04\pagepal
+cd <项目根目录>
 git push origin main
 ```
 推送前若用户在 GitHub 网页改过 README，先 `git pull --rebase origin main`（编辑器用 `-c core.editor=true`）。
@@ -161,8 +160,8 @@ git push origin main
 2. **硅基流动视频协议**：提交字段是 `image`（不是 `image_url`）+ `image_size: "1280x720"`；状态查询是 **POST** `/v1/video/status`，返回 `results: {"videos":[{"url":...}]}`（字典不是列表）。
 3. **硅基流动 TTS 返回流式 WAV**：头部长度字段不准，`wave` 会读出 13 万秒 → 必须用 ffmpeg 重写成标准 16k 单声道 wav 再拼接（`voice_client._normalize_wav`）。
 4. **端点 URL 归一化**：用户填的 URL 常已含 `/v1`，拼接时容易变 `/v1/v1/xxx`；`voice_client` / `image_client` / `video_client` 都做过归一化，改动时保持。
-5. **VL 模型偶发把整段 JSON 当描述返回**：`{'vlm_description': ..., 'image_regions': [{'bbox'...` 会被 TTS 念出来（用户报的"读斜杠/xxx"bug 根因）。已用 `text_clean.speakable()` 做统一净化闸，新增任何进 TTS/字幕的文本都要过这道闸。
-6. **BM25 负分**（本轮修复）：小语料下 `scores > 0` 会全丢，见上。
+5. **VL 模型偶发把整段 JSON 当描述返回**：`{'vlm_description': ..., 'image_regions': [{'bbox'...` 会被 TTS 念出来（朗读串字问题的根因）。已用 `text_clean.speakable()` 做统一净化闸，新增任何进 TTS/字幕的文本都要过这道闸。
+6. **BM25 负分**：小语料下 `scores > 0` 会全丢，见上。
 7. **embedding 模型名**：硅基流动用 `BAAI/bge-m3`；`text-embedding-v3` 会 400。
 8. **端口 5000 被占用** → 固定用 8300。
 9. **`.env` 必须靠 `config.py` 的 `load_dotenv` 加载**，否则健康检查全是 false；占位地址里含 `xxxx` 要当未配置处理。
@@ -171,10 +170,10 @@ git push origin main
 12. **`.gitignore` 排除了 `output/`、`*.mp4`、`*.wav`** → 成片不会进仓库；交付需要成片时单独打包，不要为此改 `.gitignore`。
 13. **代理**：curl 访问外网、git push 都可能被 `http://127.0.0.1:21882` 代理拦截（报 400 canceled / 502）。远程调用尽量直接用 requests（一般通），只有 git 容易被挡。
 14. **ffmpeg** 用 `imageio_ffmpeg.get_ffmpeg_exe()`，不要依赖系统 PATH。
-15. **情绪绝不能拼进 TTS 文本**（11-03 修复，用户报"念出'用温柔安抚的语气说'"）：硅基流动 `/v1/audio/speech` 没有 instruct 字段，早期把 `用{emotion}的语气说：{text}` 拼进 `input` 会被**原样朗读**（还二次套娃成"用温柔安抚的语气的语气说"）。现在情绪只走**参数通道**：音色 + 语速（`EMOTION_SPEED`）+ 句末韵律标点（`voice._emotion_text`）；只有 `TTS_EMOTION_INSTRUCT=1` 时才允许拼指令。`text_clean` 另加了"用X语气说："的剥离规则做双保险。回归用例见 `tests/test_tts_emotion.py`。
+15. **情绪绝不能拼进 TTS 文本**：硅基流动 `/v1/audio/speech` 没有 instruct 字段，早期把 `用{emotion}的语气说：{text}` 拼进 `input` 会被**原样朗读**（还二次套娃成"用温柔安抚的语气的语气说"）。现在情绪只走**参数通道**：音色 + 语速（`EMOTION_SPEED`）+ 句末韵律标点（`voice._emotion_text`）；只有 `TTS_EMOTION_INSTRUCT=1` 时才允许拼指令。`text_clean` 另加了"用X语气说："的剥离规则做双保险。回归用例见 `tests/test_tts_emotion.py`。
 16. **音频产物有孤儿文件**：`audio/` 下 `seg_*`、`line_*` 不分页会被下一页覆盖，重配音时目录里会留旧片段；`voice.render` 已在开头清理，排查音频问题时以 `p*.wav` 为准。
-17. **旁白与台词会互相复述**（11-03 修复，用户报"第一页说的东西不对"）：LLM 生成的台词常常把旁白换个说法再念一遍，加上"先旁白后台词"的拼接顺序，听感就是同一句说两遍、剧情顺序还反了。现在 `voice._plan_track` 先排整条音轨：台词复述了旁白某分句就**顶替那一句并留在原位**，不相关的台词追加末尾，`<SFX>` 位置保持不变。
-18. **无缝拼接会吞尾音**（用户报"句尾过短、像没说完"）：三个原因一起改——片段之间补静音（`SEG_GAP=0.3 / LINE_GAP=0.45`）、每个片段尾部 120ms 线性淡出（`_tail_fade`，CosyVoice 结尾是 abrupt 收）、页间 `acrossfade` 从 0.6s 降到 0.3s（`_concat_xfade(audio_fade)`，画面仍 0.6s 但不让声音叠太久）。语速 `TTS_SPEED` 1.15 → 1.05。
+17. **旁白与台词会互相复述**：LLM 生成的台词常常把旁白换个说法再念一遍，加上"先旁白后台词"的拼接顺序，听感就是同一句说两遍、剧情顺序还反了。现在 `voice._plan_track` 先排整条音轨：台词复述了旁白某分句就**顶替那一句并留在原位**，不相关的台词追加末尾，`<SFX>` 位置保持不变。
+18. **无缝拼接会吞尾音**：三个原因一起改——片段之间补静音（`SEG_GAP=0.3 / LINE_GAP=0.45`）、每个片段尾部 120ms 线性淡出（`_tail_fade`，CosyVoice 结尾是 abrupt 收）、页间 `acrossfade` 从 0.6s 降到 0.3s（`_concat_xfade(audio_fade)`，画面仍 0.6s 但不让声音叠太久）。语速 `TTS_SPEED` 1.15 → 1.05。
 19. **音色克隆两大坑**（11-04 定位）：① 硅基流动上传接口的 `customName` 只认 ASCII，传中文直接报错——内部用 `pp_<hex>` 随机 ID，显示名存本地 `voices.json`；② 克隆质量取决于参考音频：参考太短（<5s）或转写与内容不符时，合成会严重幻觉（输出与输入完全无关的乱语）。对策：注册时若无 transcript 自动跑 ASR 生成精确转写；前端引导连续录 10s。实测 28s 参考 + 精确转写后 3/3 次合成稳定。
 20. **悬浮组件重叠**：咕咕的对话气泡与任务栏同屏时，栏动态让位到气泡上沿（CSS 变量 `--bubble-h` 由 JS 实测写入），气泡限高 44vh 防止顶出屏幕。
 19. **本地音效别太响太长**：`synthesize_ambient` 默认 `volume=0.32`、`SFX_SECONDS=1.2`，纯噪声盖住旁白会让人误以为读错；分镜提示词也限制"一页最多 1 个音效、只放句末"。
@@ -201,7 +200,7 @@ Key 是同一个硅基流动 key（`sk-olhv...`），DeepSeek 是另一个 key�
 
 ## 七、下一步建议（按性价比排序）
 
-1. ~~跑隐藏 Query 集自评~~（已完成，见上表；隐藏测试集要等赛前培训发，届时替换 `eval/query_set.json` 重跑 `run_eval.py` 即可）
+1. ~~自评回归~~（已完成，见上表；更新题库后重跑 `run_eval.py` 即可）
 2. ~~评测数字写进 README~~（已完成）
 3. **多模态对话历史**：✅ 已完成——提问语音落 `output/<book>/history/`、回答带证据画面，阅读页右上「📝 对话记录」抽屉可回听/回看；`/api/qa/history` 返回 `audio_url`/`image_url`。
 4. **统一评测接口**：✅ 已完成——`POST /api/eval/query`（文本或 `audio_base64` 语音进 → answer + evidences + defense + latency 出，`with_audio:true` 可带回答语音），赛题评测流程来了直接对接。

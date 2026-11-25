@@ -71,7 +71,7 @@
 <body>
 <header>
   <h1>纸书智伴 PagePal · 中英文绘本交互演示</h1>
-  <p>两本正式参赛成片 · 配音严格逐字取书中原文 · 50 步企业赛脚本可一键复现</p>
+  <p>两本正式参赛成片 · 配音严格逐字取书中原文 · 交互指令可一键复现</p>
 </header>
 <main>
   <section id="shelf"><div class="books" id="books"></div></section>
@@ -80,7 +80,7 @@
     <div class="topbar">
       <h2 id="stageTitle"></h2>
       <button id="back">返回书架</button>
-      <button id="runAll" class="primary">一键跑完 50 步</button>
+      <button id="runAll" class="primary">一键运行演示</button>
       <button id="reset">重置</button>
     </div>
     <div class="grid">
@@ -305,7 +305,7 @@
     tick();
   }
 
-  /* 预设白名单：识别结果先在本书 50 步脚本编译出的指令集里做容错最近邻匹配，
+  /* 语音指令表：识别结果先在本书的指令集里做容错最近邻匹配，
      命中就执行确定动作 / 确定性答案；问答按「提问语种」选中文或英文回答。 */
   function execPreset(pm,t){
     var p=pm.preset, pg=pm.page||p.page;

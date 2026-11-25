@@ -1,5 +1,5 @@
 {
-  "_note": "《Kung Fu Charlie》英文绘本逐页朗读稿。严格逐字取自原书印刷正文（OCR 原文），仅修复 OCR 连写/重复识别错误（如 everythingerythingerything、thatknowskarate、appearedonthescreen、see' films），不新增任何剧情、人物对白或句子。空白串 = 该页为纯插画页，原书无文字，不配音（只留极短环境占位）。用户 2026-11-25 要求：去掉所有自造的人物对话语音与剧情，只保留书中原文。",
+  "_note": "《Kung Fu Charlie》英文绘本逐页朗读稿，逐字取自原书印刷正文（OCR 原文），仅修复 OCR 连写/重复识别错误。空白串表示该页为纯插画页，无文字、不配音。",
   "source": "output/cinema/structured/page_*.json -> ocr_text",
   "pages": {
     "1": "Kung Fu Charlie",

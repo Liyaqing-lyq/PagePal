@@ -80,7 +80,7 @@ def main():
 
     lines = ["# PagePal 评测汇总", "",
              f"> 生成时间：{time.strftime('%Y-%m-%d %H:%M')}　被测书：{args.book}", "",
-             "| 测试集 | 规模 | 结果 | 备注 |", "|---|---|---|---|"]
+             "| 评测集 | 规模 | 结果 | 备注 |", "|---|---|---|---|"]
     for r in rows:
         lines.append("| " + " | ".join(r) + " |")
 

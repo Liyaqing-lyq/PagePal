@@ -147,7 +147,18 @@
             "哪部电影",
             "是什么电影",
             "电影叫什么",
-            "海报上是什么电影"
+            "海报上是什么电影",
+            "位置 film?",
+            "位置 film",
+            "啊has film is it?",
+            "沃特 film is it?",
+            "瓦特 film is it?",
+            "沃茨 film is it?",
+            "啊has film",
+            "沃特 film",
+            "瓦特 film",
+            "沃茨 film",
+            "位置 movie"
           ]
         },
         {
@@ -229,7 +240,10 @@
             "Why not musicals?",
             "为什么没有歌舞片",
             "为什么不看歌舞片",
-            "为啥不看歌舞片"
+            "为啥不看歌舞片",
+            "外 no musicals?",
+            "外 no musicals",
+            "外 not musicals?"
           ]
         },
         {
@@ -305,7 +319,9 @@
             "who is scared",
             "Who's scared?",
             "谁害怕了",
-            "谁被吓到了"
+            "谁被吓到了",
+            "胡 is scared?",
+            "胡 is scared"
           ]
         },
         {
@@ -377,7 +393,15 @@
             "what is it",
             "这是什么",
             "它是什么",
-            "那是什么"
+            "那是什么",
+            "啊has is it?",
+            "沃特 is it?",
+            "瓦特 is it?",
+            "沃茨 is it?",
+            "啊has is it",
+            "沃特 is it",
+            "瓦特 is it",
+            "沃茨 is it"
           ]
         },
         {
@@ -469,7 +493,9 @@
             "ishebravernow",
             "is he braver now",
             "他现在勇敢吗",
-            "他变勇敢了吗"
+            "他变勇敢了吗",
+            "一兹 he braver now?",
+            "一兹 he braver now"
           ]
         },
         {
@@ -552,7 +578,9 @@
             "whoishe",
             "who is he",
             "他是谁",
-            "这个人是谁"
+            "这个人是谁",
+            "胡 is he?",
+            "胡 is he"
           ]
         },
         {
@@ -627,7 +655,11 @@
             "what's the score",
             "what is the score",
             "得分是多少",
-            "分数是多少"
+            "分数是多少",
+            "啊has is the score",
+            "沃特 is the score",
+            "瓦特 is the score",
+            "沃茨 is the score"
           ]
         },
         {
@@ -703,7 +735,15 @@
             "what food is there",
             "有什么吃的",
             "有什么零食",
-            "零食区有什么"
+            "零食区有什么",
+            "啊has food is there?",
+            "沃特 food is there?",
+            "瓦特 food is there?",
+            "沃茨 food is there?",
+            "啊has food is there",
+            "沃特 food is there",
+            "瓦特 food is there",
+            "沃茨 food is there"
           ]
         },
         {
@@ -811,7 +851,15 @@
             "what is this",
             "这个是什么",
             "这是什么呀",
-            "爆米花是什么"
+            "爆米花是什么",
+            "啊has is this?",
+            "沃特 is this?",
+            "瓦特 is this?",
+            "沃茨 is this?",
+            "啊has is this",
+            "沃特 is this",
+            "瓦特 is this",
+            "沃茨 is this"
           ]
         },
         {
@@ -856,7 +904,9 @@
             "whobuyssnacks",
             "who buys snacks",
             "谁买的零食",
-            "谁去买零食"
+            "谁去买零食",
+            "胡 buys snacks?",
+            "胡 buys snacks"
           ]
         },
         {
@@ -910,7 +960,9 @@
             "whosavedit",
             "who saved it",
             "谁攒的钱",
-            "钱是谁攒的"
+            "钱是谁攒的",
+            "胡 saved it?",
+            "胡 saved it"
           ]
         },
         {
@@ -929,7 +981,9 @@
             "whybuysnacks",
             "why buy snacks",
             "为什么买零食",
-            "为啥要买零食"
+            "为啥要买零食",
+            "外 buy snacks?",
+            "外 buy snacks"
           ]
         },
         {
@@ -1088,7 +1142,9 @@
             "whoiseating",
             "who is eating",
             "谁在吃东西",
-            "谁在吃爆米花"
+            "谁在吃爆米花",
+            "胡 is eating?",
+            "胡 is eating"
           ]
         },
         {
@@ -1162,7 +1218,15 @@
             "whatcanitdo",
             "what can it do",
             "它会做什么",
-            "汽车会干什么"
+            "汽车会干什么",
+            "啊has can it do?",
+            "沃特 can it do?",
+            "瓦特 can it do?",
+            "沃茨 can it do?",
+            "啊has can it do",
+            "沃特 can it do",
+            "瓦特 can it do",
+            "沃茨 can it do"
           ]
         },
         {
@@ -1214,7 +1278,15 @@
             "whatsportisit",
             "what sport is it",
             "是什么运动",
-            "这是什么运动"
+            "这是什么运动",
+            "啊has sport is it?",
+            "沃特 sport is it?",
+            "瓦特 sport is it?",
+            "沃茨 sport is it?",
+            "啊has sport is it",
+            "沃特 sport is it",
+            "瓦特 sport is it",
+            "沃茨 sport is it"
           ]
         },
         {
@@ -1294,7 +1366,15 @@
             "whatdotheydiscuss",
             "what do they discuss",
             "他们在聊什么",
-            "晚餐时聊什么"
+            "晚餐时聊什么",
+            "啊has do they discuss?",
+            "沃特 do they discuss?",
+            "瓦特 do they discuss?",
+            "沃茨 do they discuss?",
+            "啊has do they discuss",
+            "沃特 do they discuss",
+            "瓦特 do they discuss",
+            "沃茨 do they discuss"
           ]
         },
         {
@@ -1346,7 +1426,15 @@
             "snore 是什么意思",
             "snore 什么意思",
             "What does snore mean?",
-            "what does snore mean"
+            "what does snore mean",
+            "啊has does snore mean?",
+            "沃特 does snore mean?",
+            "瓦特 does snore mean?",
+            "沃茨 does snore mean?",
+            "啊has does snore mean",
+            "沃特 does snore mean",
+            "瓦特 does snore mean",
+            "沃茨 does snore mean"
           ]
         },
         {
@@ -1365,7 +1453,15 @@
             "isdadawake",
             "is dad awake",
             "爸爸醒着吗",
-            "爸爸睡着了吗"
+            "爸爸睡着了吗",
+            "Is 爸爸 awake?",
+            "一兹 Dad awake?",
+            "Is 爸爸 awake",
+            "一兹 Dad awake",
+            "is 爸爸 awake",
+            "一兹 dad awake",
+            "Dad醒着吗",
+            "Dad睡着了吗"
           ]
         },
         {
@@ -1519,7 +1615,15 @@
             "他们在搭啥",
             "What are they building?",
             "what are they building",
-            "搭的是什么"
+            "搭的是什么",
+            "啊has are they building?",
+            "沃特 are they building?",
+            "瓦特 are they building?",
+            "沃茨 are they building?",
+            "啊has are they building",
+            "沃特 are they building",
+            "瓦特 are they building",
+            "沃茨 are they building"
           ]
         },
         {
@@ -1667,7 +1771,9 @@
             "为什么会晃",
             "城堡为什么晃",
             "Why is it wobbling?",
-            "why is it wobbling"
+            "why is it wobbling",
+            "外 is it wobbling?",
+            "外 is it wobbling"
           ]
         },
         {
@@ -1728,7 +1834,15 @@
             "what happened",
             "发生了什么",
             "怎么了",
-            "出了什么事"
+            "出了什么事",
+            "啊has happened?",
+            "沃特 happened?",
+            "瓦特 happened?",
+            "沃茨 happened?",
+            "啊has happened",
+            "沃特 happened",
+            "瓦特 happened",
+            "沃茨 happened"
           ]
         },
         {
@@ -1746,7 +1860,9 @@
             "为什么倒了",
             "城堡为什么倒了",
             "Why did it fall?",
-            "why did it fall down"
+            "why did it fall down",
+            "外 did it fall?",
+            "外 did it fall down"
           ]
         },
         {
@@ -1814,7 +1930,10 @@
             "why are they angry",
             "他们为什么生气",
             "为什么吵架",
-            "why are they mad"
+            "why are they mad",
+            "外 are they angry?",
+            "外 are they angry",
+            "外 are they mad"
           ]
         },
         {
@@ -1932,7 +2051,10 @@
             "她想念谁",
             "花花想念谁",
             "Who does she miss?",
-            "who does she miss"
+            "who does she miss",
+            "Huahua想念谁",
+            "胡 does she miss?",
+            "胡 does she miss"
           ]
         },
         {
@@ -1999,7 +2121,15 @@
             "whereisxiaoman",
             "where is xiaoman",
             "小满在哪里",
-            "小满在哪儿"
+            "小满在哪儿",
+            "Where is 小满?",
+            "威尔 is Xiaoman?",
+            "Where is 小满",
+            "威尔 is Xiaoman",
+            "where is 小满",
+            "威尔 is xiaoman",
+            "Xiaoman在哪里",
+            "Xiaoman在哪儿"
           ]
         },
         {
@@ -2016,7 +2146,9 @@
             "她想和谁玩？",
             "她想和谁玩",
             "Who does she want to play with?",
-            "who does she want to play with"
+            "who does she want to play with",
+            "胡 does she want to play with?",
+            "胡 does she want to play with"
           ]
         },
         {
@@ -2076,7 +2208,10 @@
             "whyisshesad",
             "why is she sad",
             "她为什么不开心",
-            "花花为什么难过"
+            "花花为什么难过",
+            "外 is she sad?",
+            "外 is she sad",
+            "Huahua为什么难过"
           ]
         },
         {
@@ -2201,7 +2336,9 @@
             "whomadethecard",
             "who made the card",
             "卡片是谁画的",
-            "谁做的卡片"
+            "谁做的卡片",
+            "胡 made the card?",
+            "胡 made the card"
           ]
         },
         {
@@ -2219,7 +2356,9 @@
             "这张卡片送给谁",
             "卡片送给谁",
             "Who is the card for?",
-            "who is the card for"
+            "who is the card for",
+            "胡 is the card for?",
+            "胡 is the card for"
           ]
         },
         {
@@ -2286,7 +2425,15 @@
             "whatisthedogcarrying",
             "what is the dog carrying",
             "小狗叼着什么",
-            "小狗嘴里是什么"
+            "小狗嘴里是什么",
+            "啊has is the dog carrying?",
+            "沃特 is the dog carrying?",
+            "瓦特 is the dog carrying?",
+            "沃茨 is the dog carrying?",
+            "啊has is the dog carrying",
+            "沃特 is the dog carrying",
+            "瓦特 is the dog carrying",
+            "沃茨 is the dog carrying"
           ]
         },
         {
@@ -2324,7 +2471,11 @@
             "它叫什么",
             "小狗叫什么名字",
             "What is its name?",
-            "what is the dog's name"
+            "what is the dog's name",
+            "啊has is its name?",
+            "沃特 is its name?",
+            "瓦特 is its name?",
+            "沃茨 is its name?"
           ]
         },
         {
@@ -2384,7 +2535,39 @@
             "whatdidxiaomansay",
             "what did xiaoman say",
             "小满说了什么",
-            "小满说了句什么"
+            "小满说了句什么",
+            "小满说了啥",
+            "What did 小满 say?",
+            "what did 小满 say",
+            "啊has did小满say",
+            "啊has did 小满 say",
+            "啊 has did 小满 say",
+            "啊has did Xiaoman say?",
+            "沃特 did Xiaoman say?",
+            "瓦特 did Xiaoman say?",
+            "沃茨 did Xiaoman say?",
+            "What did 小满 say",
+            "啊has did Xiaoman say",
+            "沃特 did Xiaoman say",
+            "瓦特 did Xiaoman say",
+            "沃茨 did Xiaoman say",
+            "啊has did xiaoman say",
+            "沃特 did xiaoman say",
+            "瓦特 did xiaoman say",
+            "沃茨 did xiaoman say",
+            "Xiaoman说了什么",
+            "Xiaoman说了句什么",
+            "Xiaoman说了啥",
+            "啊has did 小满 say?",
+            "沃特 did 小满 say?",
+            "瓦特 did 小满 say?",
+            "沃茨 did 小满 say?",
+            "what did Xiaoman say",
+            "沃特 did 小满 say",
+            "瓦特 did 小满 say",
+            "沃茨 did 小满 say",
+            "啊has didXiaomansay",
+            "啊 has did Xiaoman say"
           ]
         },
         {
@@ -2450,7 +2633,13 @@
             "花花开心吗？",
             "花花开心吗",
             "Is Huahua happy?",
-            "is huahua happy"
+            "is huahua happy",
+            "Huahua开心吗？",
+            "Huahua开心吗",
+            "Is 花花 happy?",
+            "一兹 Huahua happy?",
+            "is 花花 happy",
+            "一兹 huahua happy"
           ]
         },
         {
@@ -2510,7 +2699,9 @@
             "didtheymakeup",
             "did they make up",
             "他们和好了吗",
-            "她们和好了吗"
+            "她们和好了吗",
+            "低德 they make up?",
+            "低德 they make up"
           ]
         },
         {
@@ -2590,7 +2781,9 @@
             "isitthesamecastle",
             "is it the same castle",
             "是同一个城堡吗",
-            "和开头一样吗"
+            "和开头一样吗",
+            "一兹 it the same castle?",
+            "一兹 it the same castle"
           ]
         },
         {
@@ -2673,7 +2866,15 @@
             "这句话什么意思",
             "还不倒是什么意思",
             "What does it mean?",
-            "what does it mean"
+            "what does it mean",
+            "啊has does it mean?",
+            "沃特 does it mean?",
+            "瓦特 does it mean?",
+            "沃茨 does it mean?",
+            "啊has does it mean",
+            "沃特 does it mean",
+            "瓦特 does it mean",
+            "沃茨 does it mean"
           ]
         },
         {

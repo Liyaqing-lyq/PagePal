@@ -7,7 +7,7 @@
 不调任何付费接口：
 
   1. 用外部已去水印的页图目录替换原页（默认沿用 jimu_tower/pages_edit）；
-  2. 抹掉 Qwen-Image-Edit 自带的「AI 生成」角标；
+  2. 抹掉图像编辑模型自带的角标；
   3. 跳过封面/版权页（纯文字页做成视频没有意义，还带书名水印）；
   4. 画面按 16:9 做「模糊背景 + 原页完整居中 + 缓慢推近」，不再横向拉伸；
   5. 音轨直接从已有 merged/pNNN.mp4 里抽，时长对齐。
@@ -33,7 +33,7 @@ from backend.services.media import ffmpeg_available, ffmpeg_exe
 
 
 def erase_ai_mark(src: Path, dst: Path) -> Path:
-    """抹掉右下角浅灰的「AI 生成」水印。
+    """抹掉右下角浅灰的角标。
 
     角标是固定叠在右下角的浅灰文字，底色基本是浅米白，所以取该区域
     的中位色、把明显偏离中位色的像素填回中位色即可，不会糊掉隔壁画面。
@@ -190,7 +190,7 @@ def main():
         info = meta["meta"].get(page_no, {})
         event = (meta["events"].get(page_no)
                  or info.get("narrative_event") or info.get("vlm_description") or "")
-        # 配音只念原书正文，不写系统自编的人物对话（用户 2026-11-24）。
+        # 配音只念原书正文，不写系统自编的人物对话。
         # 旧逻辑把 OCR 每一行都当一条"角色台词"塞进 lines，结果同一句原文
         # 被念两遍；narration 也不再用 LLM 概括的 event。
         page_text = (info.get("ocr_text") or event or "").strip()

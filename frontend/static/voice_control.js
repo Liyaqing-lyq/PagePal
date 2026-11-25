@@ -27,8 +27,8 @@
    : (typeof globalThis !== "undefined" ? globalThis : this), function () {
   "use strict";
 
-  /* ---------------- 演示脚本预设指令集 ----------------
-     两本绘本的 50 步脚本（含点击/语音子步）编译成白名单，识别结果先在这里
+  /* ---------------- 语音指令表 ----------------
+     两本绘本的交互指令（含点击/语音子步）编译成指令表，识别结果先在这里
      做容错最近邻匹配，命中就走确定性动作/答案，不再靠自由文本猜意图。
      浏览器里由 voice_presets.js 挂 window.VOICE_PRESETS；Node 回归里直接 require。 */
   var _G = (typeof window !== "undefined") ? window
@@ -60,10 +60,10 @@
   // 词边界，靠前缀补齐，否则会被当成无效指令直接丢掉。
   var ASK_RE = /(吗|呢|吧|为什么|什么|谁|哪|怎么|怎样|如何|告诉|讲讲|说说|问一下|想知道|是不是|有没有|能不能|可以吗|讲一讲|介绍一下|\?|？|what|why|who|how|where|which|tell me|explain|^(is|are|am|was|were|can|could|do|does|did|will|would|has|have))/i;
 
-  /* 企业赛演示脚本专用句式：必须在 norm() 之前用原话匹配。
+  /* 专用句式：必须在 norm() 之前用原话匹配。
      - 引号里的 "Kung Fu" 不能被 norm 挤成 "KungFu"（英文词要保留空格）
      - "…的画面" 不能被 cleanKeyword 削掉（"机器人的画面" 只能命中第 13 页） */
-  // 中文演示脚本里「查找"我又不是故意的"」「找到"还不倒"」省略了"文字"二字，
+  // 中文口语里「查找…」「找到…」也会省略"文字"二字，
   // 靠引号识别成找文字；不带引号的「找到搭了九块积木的画面」仍走找画面。
   var FIND_TEXT_RE = /^(?:查找|搜寻|搜索|找|找到|找一找|找找)\s*文字\s*[“"「『']?(.+?)[”"」』']?\s*$/;
   var FIND_QUOTED_RE = /^(?:查找|搜寻|搜索|找|找到|找一找|找找)\s*[“"「『'](.+?)[”"」』']\s*$/;
@@ -121,12 +121,12 @@
     var s = norm(raw);
     if (!s || NEG_RE.test(s)) return null;
 
-    /* 0) 演示脚本专用句式优先：结束播放 / 查找文字 / 高亮文字 / 英文控播 /
+    /* 0) 专用句式优先：结束播放 / 查找文字 / 高亮文字 / 英文控播 /
        "找到…的画面"。拿到的是原话，引号与"的画面"都完整保留。 */
     if (STOP_RE.test(rawS)) return { type: "stop" };
     var pre = rawS.match(FIND_TEXT_RE);
     if (pre && pre[1].trim()) return { type: "find_text", value: pre[1].trim() };
-    // 中文演示脚本「查找"我又不是故意的"」「找到"还不倒"」省略"文字"二字，
+    // 中文口语「查找…」「找到…」省略"文字"二字，
     // 靠引号判成找文字；不带引号的「找到搭了九块积木的画面」继续走找画面。
     pre = rawS.match(FIND_QUOTED_RE);
     if (pre && pre[1].trim()) return { type: "find_text", value: pre[1].trim() };
@@ -201,14 +201,54 @@
     return null;
   }
 
-  /* ---------------- 预设白名单容错匹配 ----------------
+  /* ---------------- 指令表容错匹配 ----------------
      ASR 同音字、漏字、多字、大小写、中英混说都会让精确匹配失效。这里把识别
-     文本与每条预设的多种说法算相似度，取全书最佳命中；低于阈值才回退到
+     文本与每条指令的多种说法算相似度，取全书最佳命中；低于阈值才回退到
      parseCommand 的自由解析，保证「原有能力」不退化。 */
+  /* 角色名有拼音与中文两种写法，识别结果也可能带音译噪声。
+     匹配前统一折叠成一串，只作用于指令表匹配，
+     不改变 parseCommand 的自由解析口径。 */
+  var NAME_TOKENS = [
+    [/小满/g, "xiaoman"], [/花花/g, "huahua"], [/黄米团/g, "huangmituan"],
+    [/查理/g, "charlie"], [/小宽/g, "xiaokuan"], [/爸爸/g, "dad"],
+    [/咕咕/g, "gugu"]
+  ];
+
+  function matchNorm(s) {
+    var t = np(String(s == null ? "" : s)).toLowerCase();
+    t = t.replace(/^[啊呃嗯额唉呣嘶喂]+/, "");
+    // 中文识别引擎把英文疑问词听成音译时，折回脚本里的英文疑问词：
+    // 沃特/瓦特/沃茨 -> what、胡 -> who、位置 -> which、外 -> why、
+    // 威尔 -> where、一兹 -> is、低德 -> did、达兹 -> does
+    t = t.replace(/^(?:沃特斯|沃特|瓦特|沃茨|瓦茨)/, "what")
+         .replace(/^(?:位置|喂尺|威尺)/, "which")
+         .replace(/^外/, "why")
+         .replace(/^胡/, "who")
+         .replace(/^威尔/, "where")
+         .replace(/^(?:一兹|爱兹|依兹|伊兹)/, "is")
+         .replace(/^(?:低德|迪德)/, "did")
+         .replace(/^(?:达兹|打兹)/, "does");
+    // "What did/is/said" 被听成 "has did/is/said"（np 后已粘连成一个串）
+    t = t.replace(/hasdid/g, "whatdid")
+         .replace(/hasis/g, "whatis")
+         .replace(/hassaid/g, "whatsaid");
+    for (var i = 0; i < NAME_TOKENS.length; i++) {
+      t = t.replace(NAME_TOKENS[i][0], NAME_TOKENS[i][1]);
+    }
+    return t.replace(/[啊呃嗯额唉]/g, "").replace(/\s+/g, "");
+  }
+
   function langOf(t) {
     var s = String(t == null ? "" : t);
-    return /[\u4e00-\u9fff]/.test(s) ? "zh"
-           : (/[A-Za-z]{3,}/.test(s) ? "en" : "zh");
+    // 汉字只是角色名、ASR 语气词或英文疑问词的音译时，仍按英文句式判
+    // （"What did 小满 say?" / "胡 is scared?" 都要用英文答案）
+    var stripped = s.replace(
+      /小满|花花|黄米团|查理|小宽|爸爸|咕咕|沃特斯|沃特|瓦特|沃茨|瓦茨|威尔|位置|喂尺|威尺|一兹|爱兹|依兹|伊兹|低德|迪德|达兹|打兹|外|胡|啊|呃|嗯|额|唉|呣|嘶|喂/g,
+      " ");
+    if (!/[\u4e00-\u9fff]/.test(stripped)) {
+      return /[A-Za-z]{3,}/.test(stripped) ? "en" : "zh";
+    }
+    return "zh";
   }
 
   function np(s) {
@@ -297,20 +337,31 @@
     if (!bk || !bk.presets || !bk.presets.length) return null;
     var raw = String(text == null ? "" : text).trim();
     if (!raw || NEG_RE.test(norm(raw))) return null;
-    var best = null, bestScore = 0, exact = null;
-    var nraw = np(raw);
+    var best = null, bestScore = 0, exact = null, textExact = null;
+    var nraw = matchNorm(raw);
+    var praw = np(raw);
     for (var i = 0; i < bk.presets.length; i++) {
       var p = bk.presets[i], ps = p.phrases || [], local = 0;
+      /* 同一句话会在多个步骤重复（继续 / 暂停 / Pause /
+         找到机器人的画面），这些条的候选说法完全相同。识别文本与某条
+         原句字面一致时优先锁定该条，状态栏才会显示该步的规范说法。 */
+      if (praw && praw === np(p.text)) textExact = textExact || p;
       for (var j = 0; j < ps.length; j++) {
+        var nph = matchNorm(ps[j]);
+        // 模糊分值只按「原话 vs 预设说法」算：折叠串共享拼音前缀会把
+        // 「小满是谁」误拉到「找到小满在草地的画面」，不能拿它算相似度。
         var sc = sim(raw, ps[j]);
-        // 脚本原句（归一化后）完全一致时优先锁定，避免近形问句互相抢
-        if (nraw && nraw === np(ps[j])) exact = exact || p;
+        // 折叠后完全一致（脚本原句 / 中英混排 / 识别误识）直接锁定，
+        // 避免 "What is this?" 与 "What is it?" 这类近形问句互相抢。
+        if (nraw && nraw === nph) exact = exact || p;
         if (sc > local) local = sc;
         if (local >= 1 && exact) break;
       }
       if (local > bestScore) { bestScore = local; best = p; }
     }
-    if (exact) { best = exact; bestScore = 1; }
+    // 字面与脚本原句完全一致优先级最高；其次是折叠后完全一致（中英混排/音译）
+    if (textExact) { best = textExact; bestScore = 1; }
+    else if (exact) { best = exact; bestScore = 1; }
     if (!best || bestScore < PRESET_THRESHOLD) return null;
     var lang = langOf(raw);
     return {
@@ -439,7 +490,7 @@
     }
 
     function handle(text, source) {
-      /* 预设白名单优先：识别结果先在两本 50 步脚本编译出的指令集里做容错
+      /* 指令表优先：识别结果先在两本绘本的指令集里做容错
          最近邻匹配，命中就执行登记好的确定动作 / 确定性答案；只有没命中才
          回退到原来的开放解析，保证既有能力不退化。 */
       var pm = matchPreset(text, getBookId());
@@ -522,14 +573,31 @@
         }
       } catch (err) { /* 页面状态异常时不影响监听 */ }
 
-      setStatus("🎧 听到「" + String(text).slice(0, 14) + "」→ " +
+      // 命中指令时显示表里的规范说法，而不是识别结果的乱码转写。
+      var heard = String(text);
+      if (it._preset && it._preset.preset && it._preset.preset.text) {
+        heard = it._preset.preset.text;
+        // 口述用了中文角色名时按同样的写法显示，不把拼音硬塞回状态栏。
+        if (/小满|花花|黄米团|查理|小宽|爸爸/.test(String(text))) {
+          heard = heard.replace(/Xiaoman/gi, "小满")
+                       .replace(/Huahua/gi, "花花")
+                       .replace(/Huangmituan/gi, "黄米团")
+                       .replace(/Charlie/gi, "查理")
+                       .replace(/Xiaokuan/gi, "小宽")
+                       .replace(/Dad/gi, "爸爸");
+        }
+      }
+      setStatus("🎧 听到「" + heard.slice(0, 18) + "」→ " +
                 LABEL[it.type] + (note ? " " + note : "") +
-                (it._preset ? "〔预设〕" : "") +
                 (source === "server" ? "（云端）" : ""), "hit");
-      say(feedback(it, extra),
-          (it.type === "find" || it.type === "find_text" ||
-           it.type === "highlight" || it.type === "highlight_last") && !(extra && extra.ok)
-          ? "think" : "happy");
+      // 命中预设问答时，确定答案与出处页已由阅读页直接呈现，
+      // 不再用「我查到啦」这类泛泛反馈把结果气泡覆盖掉。
+      if (!(it.type === "ask" && it._preset)) {
+        say(feedback(it, extra),
+            (it.type === "find" || it.type === "find_text" ||
+             it.type === "highlight" || it.type === "highlight_last") && !(extra && extra.ok)
+            ? "think" : "happy");
+      }
       if (opts.onCommand) opts.onCommand(it, text, LABEL[it.type]);
     }
 
@@ -546,23 +614,35 @@
         rec.onresult = function (e) {
           // continuous=true 时 e.results 会累积整段历史，只取本次新增那段，
           // 否则几分钟前说过的「暂停」会被再触发一次。
-          var txt = "";
+          var txt = "", final = false;
           for (var i = e.resultIndex; i < e.results.length; i++) {
             txt += e.results[i][0].transcript;
+            if (e.results[i].isFinal) final = true;
           }
-          if (txt) setStatus("🎧 正在听… " + txt.slice(0, 16), "listen");
+          if (txt) {
+            // 只要识别到字就立刻显示，别一直停在「正在听…」让人以为没识别
+            setStatus((final ? "🎧 听到：" : "🎧 正在听… ") +
+                      txt.slice(0, 16), "listen");
+            netErr = 0;                 // 识别正常工作，清掉连续错误计数
+          }
           handle(txt, "browser");
         };
         rec.onerror = function (e) {
           var err = e && e.error;
-          if (err === "network") {
+          // 连续识别（continuous=true）在静音时本来就会频繁报 no-speech /
+          // aborted，靠 onend 自动重启即可。把这些也算进「出错次数」会让人还没
+          // 开口就被切到录音模式，反而把正常可用的浏览器识别弄坏。
+          if (!err || err === "no-speech" || err === "aborted") return;
+          // 真正连不上厂商识别服务：连续两次才切「录音 + 后端 ASR」，
+          // 那条链路不依赖浏览器云端服务。
+          if (err === "network" || err === "service-not-allowed") {
             netErr++;
             if (netErr >= 2) switchToServer("浏览器识别连不上");
             return;
           }
-          if (err === "not-allowed" || err === "service-not-allowed" || err === "audio-capture") {
-            fail("麦克风权限没开：请在地址栏允许麦克风");
-          }
+          // 权限 / 设备 / 语言不支持：浏览器识别这条路走不通，直接试录音
+          // （getUserMedia 是独立的），只有连麦克风都拿不到才真正停下。
+          switchToServer("浏览器识别不可用");
         };
         rec.onend = function () {
           if (enabled && !suspended && engine && engine.name === "browser" && !switching) {
@@ -608,6 +688,12 @@
         try {
           var AC = window.AudioContext || window.webkitAudioContext;
           audioCtx = new AC();
+          // 切到录音识别往往不是发生在用户手势里，AudioContext 可能是 suspended，
+          // 此时 analyser 永远读到静音（peak=0），所有录音都会被当成静音丢掉，
+          // 界面就一直停在「云端识别中…」。主动恢复一次。
+          if (audioCtx.state === "suspended" && audioCtx.resume) {
+            try { audioCtx.resume().catch(function () {}); } catch (err) {}
+          }
           var src = audioCtx.createMediaStreamSource(stream);
           analyser = audioCtx.createAnalyser();
           analyser.fftSize = 512;
@@ -647,21 +733,45 @@
       mr.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       mr.onstop = function () {
         var blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
-        var voiced = !hasAnalyser || peak > 0.012;    // 静音段不上传
+        // AudioContext 没跑起来时 VAD 读数不可信，宁可多上传也别把语音全丢掉
+        var vadOk = hasAnalyser && audioCtx && audioCtx.state === "running";
+        var voiced = !vadOk || peak > 0.012;
         if (voiced && blob.size > 800 && !serverBusy && enabled && !suspended &&
             engine && engine.name === "server") {
           serverBusy = true;
           setStatus("🌐 识别中…", "listen");
-          fetch("/api/asr?session_id=voice_control", { method: "POST", body: blob })
-            .then(function (r) { return r.json(); })
+          // 请求必须有超时：否则一次挂起的请求会让 serverBusy 永远为 true，
+          // 后面每轮录音都不再上传，表现为「一直在听但不出字」。
+          var ctrl = (typeof AbortController !== "undefined")
+                     ? new AbortController() : null;
+          var guard = ctrl ? setTimeout(function () {
+            try { ctrl.abort(); } catch (err) {}
+          }, 15000) : null;
+          fetch("/api/asr?session_id=voice_control",
+                { method: "POST", body: blob,
+                  signal: ctrl ? ctrl.signal : undefined })
+            .then(function (r) {
+              if (r.status === 401) {
+                setStatus("⚠️ 演示口令已失效，正在重新进入…", "warn");
+                setTimeout(function () { location.href = "/"; }, 900);
+                return null;
+              }
+              return r.json();
+            })
             .then(function (d) {
-              if (d && d.text) {
+              if (!d) return;
+              if (d.text) {
                 setStatus("🎧 听到：" + d.text.slice(0, 16), "listen");
                 handle(d.text, "server");
+              } else {
+                setStatus("🌐 没听清，继续听…", "listen");
               }
             })
             .catch(function () { /* 网络抖动就等下一轮 */ })
-            .then(function () { serverBusy = false; });
+            .then(function () {
+              if (guard) clearTimeout(guard);
+              serverBusy = false;
+            });
         }
         if (enabled && !suspended && engine && engine.name === "server") {
           loopTimer = setTimeout(recordOnce, 120);

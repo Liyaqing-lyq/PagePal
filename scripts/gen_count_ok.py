@@ -23,8 +23,7 @@ import shutil
 import time
 from pathlib import Path
 
-# 必须和 pick_frames.py 一致走「以原页为参考重绘」。上一轮漏了这行，
-# 环境变量落到 .env 里的 redraw，8 次全是纯文生图，块数从没画对过。
+# 必须和 pick_frames.py 一致走「以原页为参考重绘」。
 os.environ["KEYFRAME_MODE"] = "ref"
 os.environ["PAGEPAL_CANDIDATE"] = "1"
 

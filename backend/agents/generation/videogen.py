@@ -62,8 +62,8 @@ def _prompt(shot: Dict) -> str:
     mode = os.environ.get("KEYFRAME_MODE", "").strip().lower()
     redraw = mode in ("redraw", "ref")
     # motion_en 是「画面规划」产出的英文动作指令：谁、做什么、身体怎么动。
-    # 用户反馈过"搭积木的动作没体现，只是把顶层积木拿起来又放下""打喷嚏没体现"，
-    # 根因是提示词只写了"角色自然地走动、伸手、微笑"这类泛化描述。
+    # 动作须由 motion_en 明确描述；泛化的"自然地走动、伸手、微笑"
+    # 会让搭积木、打喷嚏等具体动作在成片里丢失。
     motion = (shot.get("motion_en") or "").strip()
     # 这一格里到底有几个人：i2v 会"补全"它以为缺失的角色。第 8 页画面只有
     # 背对镜头的花花，模型却把她转过来、又添了一个小满，故事逻辑直接崩掉。
@@ -93,7 +93,7 @@ def _prompt(shot: Dict) -> str:
         #
         # 原来没有 motion 时兜底写 "…turning their heads, smiling"，后果很严重：
         # 整本 11 个单页镜头都没带 motion，于是全部吃这句兜底，哭脸、怒脸、
-        # 委屈脸在视频阶段被统一改回微笑（用户反馈"该悲伤的都被画成微笑"）。
+        # 委屈脸在视频阶段容易被统一改回微笑。
         # 兜底必须是"几乎不动"，而不是"微笑"。
         if motion:
             beat = motion

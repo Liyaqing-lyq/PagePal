@@ -137,7 +137,7 @@ def build(out_dir):
             "hotspots": hotspots,
             "qa": bi.get("qa") or {},
             "demo": bi.get("demo") or [],
-            # 50 步脚本编译出的语音预设白名单（含中英双语答案）
+            # 语音指令表（含中英双语答案）
             "presets": (voice_presets.get(bid, {}).get("presets") or []),
         })
         print(f"  {bid}: {len(pages)} 页图 / {len(bi.get('demo') or [])} 演示步骤 / "
@@ -152,7 +152,7 @@ def build(out_dir):
 
     # 纯标准库的 Range 服务器（MP4 跳转必需）+ 空依赖声明，便于作为 Python HTTP 服务发布
     shutil.copyfile(ROOT / "frontend" / "live_demo" / "serve.py", out_dir / "serve.py")
-    # 与主系统共用同一份预设白名单与容错匹配器，线上自由指令也走 50 步脚本
+    # 与主系统共用同一份语音指令表与容错匹配器，自由指令同样走该表
     for js in ("voice_presets.js", "voice_control.js"):
         shutil.copyfile(ROOT / "frontend" / "static" / js, out_dir / js)
     (out_dir / "requirements.txt").write_text(

@@ -25,7 +25,7 @@
 在项目根目录（`pagepal`）执行：
 
 ```powershell
-cd C:\Users\85984\WorkBuddy\2026-10-30-13-31-04\pagepal
+cd <项目根目录>
 python deploy\make_deploy_zip.py
 ```
 
@@ -40,7 +40,7 @@ python deploy\make_deploy_zip.py
 Windows PowerShell 自带 `scp`，直接执行（把 `服务器IP` 换掉，会提示输 root 密码）：
 
 ```powershell
-cd C:\Users\85984\WorkBuddy\2026-10-30-13-31-04\pagepal
+cd <项目根目录>
 
 # 1. 传部署包
 scp pagepal-deploy-*.zip root@服务器IP:/opt/

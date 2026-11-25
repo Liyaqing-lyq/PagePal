@@ -41,7 +41,7 @@ CASES = [
     ("再放一遍", _cmd("resume")),
     ("重播", _cmd("replay")),
     ("从头放", _cmd("replay")),
-    # ---- 找关键字（本轮新增） ----
+    # ---- 找关键字 ----
     ("找一找积木城堡", _cmd("find", "积木城堡")),
     ("寻找关键字 城堡", _cmd("find", "城堡")),
     ("找找小狗", _cmd("find", "小狗")),
@@ -50,7 +50,7 @@ CASES = [
     ("关键字：吸尘器", _cmd("find", "吸尘器")),
     ("继续找积木", _cmd("find", "积木")),   # 不能被「继续」抢走
     ("帮我找一下城堡", _cmd("find", "城堡")),
-    # ---- 中文绘本 50 步演示脚本新增句式 ----
+    # ---- 中文绘本新增句式 ----
     ("查找“我又不是故意的”", _cmd("find_text", "我又不是故意的")),
     ("找到“还不倒”", _cmd("find_text", "还不倒")),
     ("查找“生日快乐”", _cmd("find_text", "生日快乐")),
@@ -152,7 +152,7 @@ def test_backend_nlu_supports_find_scene():
 
 
 def test_preset_whitelist_full_coverage():
-    """两本 50 步脚本编译出的每一条预设，原句都必须命中且类型不跑偏。"""
+    """两本绘本指令表里的每一条，原句都必须命中且类型不跑偏。"""
     script = (
         "const V=require('./frontend/static/voice_control.js');"
         "const P=require('./frontend/static/voice_presets.js');"
@@ -187,6 +187,10 @@ def test_preset_lang_follows_question():
         ("book_e317cdf3_redraw", "他们为什么生气", "ask", "zh", "互相埋怨"),
         ("book_e317cdf3_redraw", "波放", "play", "zh", ""),
         ("book_e317cdf3_redraw", "找到搭九块积木的画面", "find", "zh", ""),
+        # 口语使用中文角色名「小满」、识别引擎也可能把疑问词转成音译
+        ("book_e317cdf3_redraw", "What did 小满 say?", "ask", "en", "Happy birthday"),
+        ("book_e317cdf3_redraw", "啊has did小满say?", "ask", "en", "Happy birthday"),
+        ("book_e317cdf3_redraw", "小满说了什么", "ask", "zh", "生日快乐"),
     ]
     payload = json.dumps(cases, ensure_ascii=False)
     script = (
@@ -208,7 +212,7 @@ def test_preset_lang_follows_question():
 
 
 def test_preset_no_false_positive():
-    """闲聊与否定句不该被白名单误命中，要留给原有开放解析。"""
+    """闲聊与否定句不该被指令表误命中，要留给原有开放解析。"""
     script = (
         "const V=require('./frontend/static/voice_control.js');"
         "const t=['今天天气真好','不要暂停','取消播放','讲讲这一页','小满是谁','',"
@@ -220,22 +224,176 @@ def test_preset_no_false_positive():
     assert all(x is None for x in got), got
 
 
-def test_preset_wiring():
-    """阅读页 / 演示站 / 构建脚本都必须真的接上预设数据。"""
+def test_preset_mixed_language_and_asr_noise():
+    """中文人名混排 / 音译变体都必须锁定对应指令，且带回出处页。"""
+    script = (
+        "const V=require('./frontend/static/voice_control.js');"
+        "const t=['What did 小满 say?','啊has did小满say?','啊 has did 小满 say',"
+        "'What did Xiaoman say?','沃特 did 小满 say?','小满说了什么'];"
+        "console.log(JSON.stringify(t.map(function(q){"
+        "  var m=V.matchPreset(q,'book_e317cdf3_redraw');"
+        "  return m?{no:m.preset.no,lang:m.lang,page:m.page,ans:m.answer}:null;"
+        "})));"
+    )
+    got = json.loads(_node(script))
+    assert all(m and m["no"] == "39" and m["page"] == 10 for m in got), got
+    # 英文句式（哪怕夹中文人名）用英文答，纯中文问用中文答
+    assert got[0]["lang"] == "en" and "Happy birthday" in got[0]["ans"]
+    assert got[1]["lang"] == "en" and "Happy birthday" in got[1]["ans"]
+    assert got[5]["lang"] == "zh" and "生日快乐" in got[5]["ans"]
+
+
+def test_preset_frontend_shows_canonical_instruction_and_answer():
+    """前端显示规范说法而非识别乱码；答案+页码直接给到可见气泡。"""
+    js = JS.read_text(encoding="utf-8")
     html = READ_HTML.read_text(encoding="utf-8")
-    assert "/static/voice_presets.js" in html, "阅读页没引入预设数据"
-    assert "getBookId:" in html, "没有按当前书查预设表"
-    assert "clickHotspot:" in html, "预设点击子步没接信息卡"
-    assert "VoiceControl.matchPreset(question" in html, "文本提问没走预设白名单"
+    assert "matchNorm" in js and "NAME_TOKENS" in js, "缺中英混排/ASR 归一化"
+    assert "it._preset.preset.text" in js, "命中指令没显示规范说法"
+    assert "replace(/Xiaoman/gi" in js, "口述中文人名时没按中文写法显示"
+    assert "〔预设〕" not in js, "状态栏不该暴露内部标记"
+    assert "!(it.type === \"ask\" && it._preset)" in js, \
+        "命中问答不该再被泛泛反馈覆盖掉答案"
+    assert "shortAnswer" in html, "命中指令没把答案给到气泡"
+    assert "看完整答案" in html and "openChat(true)" in html, "缺看完整答案入口"
+
+
+def test_preset_wiring():
+    """阅读页 / 演示站 / 构建脚本都必须真的接上指令数据。"""
+    html = READ_HTML.read_text(encoding="utf-8")
+    assert "/static/voice_presets.js" in html, "阅读页没引入指令数据"
+    assert "getBookId:" in html, "没有按当前书查指令表"
+    assert "clickHotspot:" in html, "点击子步没接信息卡"
+    assert "VoiceControl.matchPreset(question" in html, "文本提问没走指令表"
     js = JS.read_text(encoding="utf-8")
     assert "PRESET_THRESHOLD" in js and "function matchPreset" in js
     assert "answer_zh" in js and "answer_en" in js, "答案没有按语种选择"
 
     live = (ROOT / "frontend" / "live_demo" / "index.html").read_text(encoding="utf-8")
     assert 'src="voice_presets.js"' in live and 'src="voice_control.js"' in live
-    assert "execPreset(pm,t)" in live, "线上演示站没接预设命中"
+    assert "execPreset(pm,t)" in live, "演示站没接指令命中"
     build = (ROOT / "scripts" / "build_live_demo.py").read_text(encoding="utf-8")
     assert '"presets"' in build and "voice_presets.js" in build
+
+
+def test_english_preset_questions_with_asr_noise():
+    """英文绘本 18 条英文问句：原句、中文同义、音译变体都要锁对条目。
+
+    英文问句被中文识别引擎转成音译时，不能跑去找画面指令，
+    也不能把回答语种错判成中文。
+    """
+    noise = [
+        ("啊has is it?", "13"), ("沃特 is this?", "28"), ("胡 is scared?", "11"),
+        ("外 no musicals?", "08"), ("位置 film?", "05"), ("沃茨 the score?", "22"),
+        ("一兹 he braver now?", "17"), ("沃特 food is there?", "25"),
+        ("胡 buys snacks?", "30"), ("威尔 is dad awake?", "49"),
+        ("沃特 do they discuss?", "46"),
+    ]
+    payload = json.dumps(noise, ensure_ascii=False)
+    script = (
+        "const V=require('./frontend/static/voice_control.js');"
+        "const P=require('./frontend/static/voice_presets.js');"
+        f"const noise={payload};"
+        "var ask=P.books.cinema.presets.filter(function(p){return p.type==='ask';});"
+        "var orig=ask.map(function(p){var m=V.matchPreset(p.text,'cinema');"
+        "  return m?{no:m.preset.no,lang:m.lang,page:m.page}:null;});"
+        "var zh=ask.map(function(p){"
+        "  return p.phrases.filter(function(s){return /[\\u4e00-\\u9fff]/.test(s)"
+        "    && !/[A-Za-z]/.test(s);}).slice(0,3).every(function(s){"
+        "    var m=V.matchPreset(s,'cinema');return m&&m.preset.no===p.no;});});"
+        "var nr=noise.map(function(x){var m=V.matchPreset(x[0],'cinema');"
+        "  return m?{no:m.preset.no,lang:m.lang,page:m.page}:null;});"
+        "console.log(JSON.stringify({ask:ask.map(function(p){"
+        "return {no:p.no,page:p.page,text:p.text};}),"
+        "orig:orig,zh:zh,nr:nr}));"
+    )
+    got = json.loads(_node(script))
+    assert len(got["ask"]) == 18, "英文绘本问答不是 18 条"
+    for p, m in zip(got["ask"], got["orig"]):
+        # 中文问句按中文答，其余英文问句按英文答
+        want = "zh" if any("\u4e00" <= ch <= "\u9fff" for ch in p["text"]) else "en"
+        assert m and m["no"] == p["no"] and m["page"] == p["page"] \
+               and m["lang"] == want, f"问句 {p} 命中异常: {m}"
+    assert all(got["zh"]), "英文问句的中文同义说法没全部命中"
+    for (q, want), m in zip(noise, got["nr"]):
+        assert m and m["no"] == want and m["lang"] == "en" and m["page"], \
+            f"{q!r} 应命中 {want} 且按英文答，实际 {m}"
+
+
+def test_listen_engine_resilience():
+    """识别链路的四个故障点必须都有兜底。
+
+    1) 浏览器自带识别连续报错时切到「录音 + /api/asr」，而不是直接停掉；
+    2) AudioContext 挂起时 VAD 读数不可信，不能把录音全当静音丢掉；
+    3) /api/asr 请求要有超时，否则 serverBusy 卡死后再也不上传；
+    4) 识别到最终文字就显示「听到：」，不一直停在「正在听…」。
+    """
+    js = (ROOT / "frontend" / "static" / "voice_control.js").read_text(encoding="utf-8")
+    assert "netErr++;" in js and "switchToServer" in js, "浏览器识别出错没切云端兜底"
+    assert js.count('fail("麦克风权限没开：请在地址栏允许麦克风")') == 0, \
+        "权限/服务错误不该直接停掉整条语音链路"
+    assert "audioCtx.resume" in js, "AudioContext 挂起没主动恢复"
+    assert "vadOk" in js and 'audioCtx.state === "running"' in js, \
+        "AudioContext 没跑起来时仍在用不可信的 VAD 丢弃录音"
+    assert "AbortController" in js and "serverBusy = false" in js, \
+        "/api/asr 挂起会把 serverBusy 永久卡住"
+    assert 'r.status === 401' in js, "口令失效时没给出明确提示"
+    assert '"🎧 听到："' in js and "isFinal" in js, \
+        "识别到最终文字没立即显示"
+
+
+def test_onerror_engine_switch():
+    """纯 Node 桩验证识别引擎切换：静音不误切、断网/服务不可用才切云端。
+
+    连续识别（continuous=true）在静音时频繁报 no-speech / aborted，
+    这些不应计入「出错次数」。这里模拟 onerror 事件逐类断言。
+    """
+    script = r"""
+let lastRec = null, gumCalls = 0;
+class FakeSR { start(){ lastRec = this; } stop(){} }
+class FakeMR { start(){} }
+class FakeAC { constructor(){ this.state='running'; }
+  createMediaStreamSource(){return {connect(){}}}
+  createAnalyser(){return {fftSize:512,getByteTimeDomainData(){}}} }
+global.window = { SpeechRecognition: FakeSR, MediaRecorder: FakeMR, AudioContext: FakeAC };
+try { Object.defineProperty(global, 'navigator', { configurable:true,
+  value:{ mediaDevices:{ getUserMedia: () => { gumCalls++;
+    return Promise.resolve({getTracks:()=>[]}); } } } }); } catch(e){}
+global.requestAnimationFrame = () => 0;
+global.cancelAnimationFrame = () => {};
+global.fetch = () => new Promise(()=>{});
+const V = require('./frontend/static/voice_control.js');
+function makeCtl(){
+  const btn = { classList:{add(){},remove(){}}, textContent:'', addEventListener(){} };
+  const st  = { textContent:'', dataset:{} };
+  const pl  = { muted:false, currentTime:0, play(){return Promise.resolve();}, pause(){} };
+  return V.mount({ button:btn, status:st, player:pl, getBookId:()=> 'cinema' });
+}
+function fire(k){ if(lastRec && lastRec.onerror) lastRec.onerror({error:k}); }
+const out = {};
+// 静音类：保持浏览器引擎，绝不切云端
+let c = makeCtl(); gumCalls = 0; c.enable();
+fire('no-speech'); fire('aborted'); fire('no-speech'); fire('no-speech');
+out.silence = { engine:c.engine, gum:gumCalls };
+// 断网：第一次不切，第二次才切
+c = makeCtl(); gumCalls = 0; c.enable();
+fire('network'); out.net1 = gumCalls;
+fire('network'); out.net2 = gumCalls;
+// 服务不可用 / 权限：立即切
+for (const k of ['service-not-allowed','not-allowed']) {
+  c = makeCtl(); gumCalls = 0; c.enable();
+  fire(k); if (k === 'service-not-allowed') fire(k);
+  out[k] = gumCalls;
+}
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+    got = json.loads(_node(script))
+    assert got["silence"]["engine"] == "browser" and got["silence"]["gum"] == 0, \
+        f"静音类错误误切了识别引擎: {got['silence']}"
+    assert got["net1"] == 0 and got["net2"] >= 1, \
+        f"断网应按「连续两次」切云端: {got}"
+    assert got["service-not-allowed"] >= 1 and got["not-allowed"] >= 1, \
+        f"服务/权限不可用时应切云端试录音: {got}"
 
 
 if __name__ == "__main__":

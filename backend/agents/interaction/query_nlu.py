@@ -8,7 +8,7 @@ from backend import config
 from backend.agents.base import LLMClient
 
 _FILLERS = re.compile(r"(呀|哦|呢|吧|啊|嗯+|诶+|哈+|嘻嘻|嘿嘿)+")
-# 企业赛脚本里「找到…的画面」「找一找…」是最高频的找画面句式，
+# 「找到…的画面」「找一找…」是最常用的找画面句式，
 # 旧正则只认「哪一页/在哪里」，会把它们全判成普通问答，前端就不跳页了。
 # 「放.*」太宽泛（「放轻松」也命中），收窄成明确的翻页说法。
 _INTENTS = {
@@ -30,7 +30,7 @@ def understand(question: str) -> dict:
             intent = name
             break
     # 短但已经是完整问句（「它叫什么？」「她想念谁？」）不必走小模型改写：
-    # 改写既增加首字延迟、又要花上游额度，还会把演示脚本里登记好的固定问句
+    # 改写既增加首字延迟、又要花上游额度，还会把已登记的标准问句
     # 换成另一种说法，导致离线标准答案匹配不上。只有口语碎片才需要补全。
     if len(q) >= 6 or q.endswith(("？", "?")):
         return {"query": q, "intent": intent}

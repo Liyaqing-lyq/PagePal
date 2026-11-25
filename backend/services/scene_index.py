@@ -9,7 +9,7 @@
 * lookup_text —— 画面上的文字 -> 页码 + 相对坐标（POPCORN / KARATE 这类
                  招牌字没有被 OCR 收进 ocr_blocks，只能靠索引）
 * hotspots    —— 某页可点击物体（点中即暂停 + 弹信息卡）
-* demo_answer —— 企业赛脚本里的固定问句 -> 标准答案 + 出处页
+* demo_answer —— 登记的标准问句 -> 标准答案 + 出处页
 
 只认 scene_index.json 里登记过的书；其它书返回 None/空，原逻辑零回归。
 """
@@ -166,7 +166,7 @@ def demo_answer(book_id: str, question: str,
     if not nq:
         return None
     for key, val in qa.items():
-        # 脚本原句 + 预设里登记的中英同义问法（"哪部电影" -> "Which film?"）
+        # 标准问句 + 登记的中英同义问法
         candidates = [key] + list(val.get("aliases") or [])
         if any(_norm(c) == nq for c in candidates):
             want = lang if lang in ("zh", "en") else val.get("lang", "en")

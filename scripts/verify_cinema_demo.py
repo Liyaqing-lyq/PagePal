@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""企业赛演示脚本验收（中英文两本绘本各 50 步）。
+"""交互链路自检（中英文两本绘本）。
 
-data/scene_index.json 里每本书的 demo 是验收清单（50 步 + [点击] 子步
+data/scene_index.json 里每本书的 demo 是自检清单（含 [点击] 子步
 + 语音解析复核，其中 15 个必选项）。逐条验证：
 
     voice      找 Node 直调 VoiceControl.parseCommand 判意图
@@ -64,7 +64,7 @@ def _voice_parse(texts):
 
 
 def _preset_match(book, steps):
-    """把整本演示脚本交给 Node 的预设白名单匹配器，验证「按 50 条做识别」。"""
+    """把整本指令交给 Node 的匹配器做逐条校验。"""
     js = (
         'const V = require(' + json.dumps(str(JS).replace("\\", "/")) + ');\n'
         'const bid = ' + json.dumps(book) + ';\n'
@@ -89,7 +89,7 @@ def _preset_match(book, steps):
 
 
 def _expect_preset_type(st):
-    """演示步骤的 kind/expect 应对应到预设里的哪个执行类型。"""
+    """步骤的 kind/expect 应对应到哪个执行类型。"""
     k, e, text = st["kind"], st["expect"], st["text"]
     if k == "voice":
         return e
@@ -187,12 +187,12 @@ def _wiring():
         ("read.html 按原页比例对齐热点/高亮层", "pg.page_w" in read_src),
         ("qa.answer 按用户原话接入离线答案", "demo_answer" in qa_src
          and "original" in qa_src),
-        # ---- 语音预设白名单（本轮新增）----
-        ("预设白名单数据两本齐全", (ROOT / "data" / "voice_presets.json").is_file()
+        # ---- 语音指令表 ----
+        ("语音指令表数据两本齐全", (ROOT / "data" / "voice_presets.json").is_file()
          and (ROOT / "frontend" / "static" / "voice_presets.js").is_file()),
-        ("read.html 引入预设数据并按书查表", "/static/voice_presets.js" in read_src
+        ("read.html 引入指令数据并按书查表", "/static/voice_presets.js" in read_src
          and "getBookId:" in read_src),
-        ("voice_control.js 实现预设容错匹配", "function matchPreset(" in js_src
+        ("voice_control.js 实现容错匹配", "function matchPreset(" in js_src
          and "PRESET_THRESHOLD" in js_src),
         ("voice_control.js 答案按提问语种选", "answer_zh" in js_src
          and "answer_en" in js_src and "langOf(raw)" in js_src),
@@ -258,7 +258,7 @@ def verify(book, with_http=False):
         else:
             detail = "未知步骤类型"
 
-        # 每一步同时验证：语音识别结果能在这本 50 步预设白名单里命中，
+        # 每一步同时验证：语音识别结果能在这本指令表里命中，
         # 且问句的答案语种 = 提问语种（中文问中文答 / 英文问英文答）。
         pm = next(preset_iter)
         want_type = _expect_preset_type(st)
@@ -268,7 +268,7 @@ def verify(book, with_http=False):
             preset_ok = preset_ok and pm.get("lang") == want_lang
             preset_ok = preset_ok and bool(pm.get("answer"))
         if not preset_ok:
-            detail += " / 预设未命中或类型·语种不符"
+            detail += " / 指令未命中或类型·语种不符"
         ok = ok and preset_ok
 
         if not ok:
@@ -279,7 +279,7 @@ def verify(book, with_http=False):
     wiring = _wiring()
     title = si.book(book).get("title", book)
     print("=" * 92)
-    print(f"《{title}》50 步演示验收  [{book}]   ★ = 必选项")
+    print(f"《{title}》交互指令自检  [{book}]   ★ = 必选项")
     print("=" * 92)
     for no, star, kind, text, res, detail in rows:
         print(f"{no:>3} {star} [{kind:<9}] {text[:34]:<34} {res:<4} {detail}")

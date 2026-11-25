@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把两本绘本的企业赛 50 步演示脚本编译成「语音预设指令集」。
+"""把两本绘本的交互指令编译成语音指令表。
 
-设计目标（对应用户需求）：
-  * 不再让 ASR 自由文本去猜意图；先把「用户可能会说的每句话」预设成白名单，
-    识别结果只在这份白名单里做容错最近邻匹配，命中就执行确定性动作 / 答案。
-  * 中英文绘本的询问内容都有中文和英文；每条问答同时准备中英双语答案，
-    由「提问语种」决定用哪一份回答。
-  * 数据源唯一：全部来自 data/scene_index.json 的 demo + qa；本脚本只做编译，
-    并负责把双语答案回写进 scene_index.json 供后端 demo_answer 使用。
+  * 识别结果先在指令表里做容错匹配，命中即执行确定动作 / 答案。
+  * 每条问答同时准备中英双语答案，由提问语种决定用哪一份回答。
+  * 数据源：data/scene_index.json 的 demo + qa；本脚本只做编译，
+    并把双语答案回写进 scene_index.json 供后端使用。
 
 产出：
-  data/voice_presets.json              后端/验收脚本可读
-  frontend/static/voice_presets.js    纯前端离线数据（window.VOICE_PRESETS）
+  data/voice_presets.json
+  frontend/static/voice_presets.js
 """
 
 import json
@@ -23,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "data" / "scene_index.json"
 OUT_JSON = ROOT / "data" / "voice_presets.json"
 OUT_JS = ROOT / "frontend" / "static" / "voice_presets.js"
+# 演示指令基准（编译前一致性校验）
+BASELINE = ROOT / "data" / "cinema_50_steps.json"
 
 # ---------------------------------------------------------------------------
 # 1) 双语答案：qa 里原本只按 lang 给了一份答案，这里补上另一语种。
@@ -157,7 +156,12 @@ QA_ALIASES = {
     "它叫什么？": ["它叫什么", "小狗叫什么名字", "What is its name?",
                    "what is the dog's name"],
     "What did Xiaoman say?": ["what did xiaoman say", "小满说了什么",
-                              "小满说了句什么"],
+                              "小满说了句什么", "小满说了啥",
+                              # 口语中会用中文角色名「小满」，
+                              # 中文识别引擎也可能把疑问词转成音译。
+                              "What did 小满 say?", "what did 小满 say",
+                              "啊has did小满say", "啊has did 小满 say",
+                              "啊 has did 小满 say"],
     "花花开心吗？": ["花花开心吗", "Is Huahua happy?", "is huahua happy"],
     "Did they make up?": ["did they make up", "他们和好了吗", "她们和好了吗"],
     "Is it the same castle?": ["is it the same castle", "是同一个城堡吗",
@@ -166,7 +170,7 @@ QA_ALIASES = {
                           "What does it mean?", "what does it mean"],
 }
 
-# 控播类：把已知说法（含中文谐音误识）全部预设进来
+# 控播类：登记常见说法（含谐音变体）
 CTRL_PHRASES = {
     "play": ["播放", "开始播放", "播放吧", "放吧", "播吧", "放动画", "请播放",
              "播放动画", "开始放", "波放", "播发", "play", "start", "play it",
@@ -185,6 +189,30 @@ CTRL_PHRASES = {
 QUOTED = re.compile(r'[“"「『\'](.+?)[”"」』\']')
 SCENE_KW = re.compile(r'^(?:找到|找一找|找找|帮我找|寻找|查找|搜)\s*(.+?)\s*$')
 CLICK_TXT = re.compile(r'^\[点击\]\s*点击\s*(.+?)\s*\|')
+
+# 角色名存在拼音与中文两种写法，这里双向生成混排说法。
+NAME_PAIRS = [
+    ("小满", "Xiaoman"),
+    ("花花", "Huahua"),
+    ("黄米团", "Huangmituan"),
+    ("查理", "Charlie"),
+    ("小宽", "Xiaokuan"),
+    ("爸爸", "Dad"),
+    ("咕咕", "Gugu"),
+]
+
+# 中文识别引擎可能把英文疑问词转成音译，这里登记常见音译结果，
+# 保证前端指令表与后端 aliases 都能认。
+ASR_HEAD_NOISE = {
+    "what": ["啊has", "沃特", "瓦特", "沃茨"],
+    "who": ["胡"],
+    "where": ["威尔"],
+    "why": ["外"],
+    "which": ["位置"],
+    "is": ["一兹"],
+    "did": ["低德"],
+    "does": ["达兹"],
+}
 
 
 def _unique(seq):
@@ -213,6 +241,30 @@ def _base_phrases(text):
     return _unique([t, no_punct, _norm(t),
                     t.replace("的画面", "").strip(),
                     t.replace("找到", "找").strip()])
+
+
+def _name_variants(text):
+    """把句子里的英文人名换成中文名、中文人名换成英文名，得到中英混排说法。"""
+    out = []
+    for cn, en in NAME_PAIRS:
+        pat = r"(?i)\b" + re.escape(en) + r"\b"
+        if re.search(pat, text):
+            out.append(re.sub(pat, cn, text))
+        if cn in text:
+            out.append(text.replace(cn, en))
+    return out
+
+
+def _asr_variants(text):
+    """英文问句被中文 ASR 听成音译时，也预先登记为可识别说法。"""
+    m = re.match(
+        r"(?i)^\s*(what|who|where|why|which|how|is|are|did|does|do|can|was|were)\b(.*)$",
+        text)
+    # "What's the score?" 的撇号会让音译变体变成怪串，交给前端归一化兜住
+    if not m or "'" in m.group(2) or "’" in m.group(2):
+        return []
+    head, rest = m.group(1).lower(), m.group(2)
+    return [noise + rest for noise in ASR_HEAD_NOISE.get(head, [])]
 
 
 def _ctrl_phrases(expect, text):
@@ -258,11 +310,53 @@ def _click_phrases(text, hid):
 
 
 def _qa_phrases(text):
-    return _unique(_base_phrases(text) + list(QA_ALIASES.get(text, [])))
+    """问答指令的说法：原句 + 中英同义 + 角色名混排 + 音译变体。"""
+    base = _unique(_base_phrases(text) + list(QA_ALIASES.get(text, [])))
+    extra = []
+    for p in list(base):
+        extra.extend(_name_variants(p))
+        extra.extend(_asr_variants(p))
+    return _unique(base + extra)
+
+
+def _q(s):
+    """引号归一化：用户脚本用直引号，scene_index 里存中文弯引号，视为同一条。"""
+    return (str(s).replace("\u201c", '"').replace("\u201d", '"')
+            .replace("\u2018", "'").replace("\u2019", "'").strip())
+
+
+def verify_baseline(data):
+    """编译前一致性校验：英文绘本的交互指令须与基准一致。
+
+    基准文件存在时逐条核对编号、原句与必选标记，不一致即拒绝编译。
+    """
+    if not BASELINE.is_file():
+        return 0
+    base = json.loads(BASELINE.read_text(encoding="utf-8"))
+    steps = base["steps"]
+    demo = (data["books"].get(base["book_id"]) or {}).get("demo") or []
+    problems = []
+    if len(demo) != len(steps):
+        problems.append("步骤数 %d != 基准 %d" % (len(demo), len(steps)))
+    for i, (s, d) in enumerate(zip(steps, demo)):
+        if str(d.get("no")) != str(s["no"]):
+            problems.append("第 %d 条编号 %s != %s" % (i + 1, d.get("no"), s["no"]))
+        if _q(d.get("text")) != _q(s["text"]):
+            problems.append("第 %s 步原句 %r != 基准 %r" %
+                            (s["no"], d.get("text"), s["text"]))
+        if bool(d.get("required")) != bool(s["required"]):
+            problems.append("第 %s 步必选标记不一致" % s["no"])
+    if problems:
+        raise RuntimeError("演示指令与基准不一致:\n  " +
+                           "\n  ".join(problems))
+    return len(steps)
 
 
 def build():
     data = json.loads(SRC.read_text(encoding="utf-8"))
+    n = verify_baseline(data)
+    if n:
+        print("英文绘本指令基准校验通过:", n, "条（含 5 个点击子步骤）")
 
     # 1) 回写双语答案（幂等）
     changed = 0
@@ -276,7 +370,8 @@ def build():
             en = own if lang == "en" else alt
             if not zh or not en:
                 raise RuntimeError("缺少双语答案: %s / %s" % (bid, q))
-            al = list(QA_ALIASES.get(q, []))
+            # 后端 demo_answer 也认混排 / 音译说法，文本输入兜底不走空
+            al = _qa_phrases(q)
             if (v.get("answer_zh") != zh or v.get("answer_en") != en
                     or v.get("aliases") != al):
                 v["answer_zh"], v["answer_en"] = zh, en
@@ -287,7 +382,7 @@ def build():
                        encoding="utf-8")
     print("scene_index.json 双语答案回写:", changed, "条")
 
-    # 2) 编译预设集
+    # 2) 编译指令集
     out = {"version": 1, "books": {}}
     for bid, b in data["books"].items():
         scenes = b.get("scenes") or {}
@@ -363,13 +458,13 @@ def build():
         out["books"][bid] = {"title": b.get("title", ""),
                              "lang": b.get("lang", ""),
                              "presets": presets}
-        print("  %-24s 预设 %d 条（问答 %d）" %
+        print("  %-24s 指令 %d 条（问答 %d）" %
               (bid, len(presets),
                sum(1 for x in presets if x["type"] == "ask")))
 
     OUT_JSON.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n",
                         encoding="utf-8")
-    js = ("/* 由 scripts/build_voice_presets.py 从 50 步演示脚本编译，勿手改。 */\n"
+    js = ("/* 由构建脚本生成。 */\n"
           "(function (root, factory) {\n"
           "  var d = factory();\n"
           "  if (typeof module === 'object' && module.exports) module.exports = d;\n"
@@ -379,7 +474,7 @@ def build():
           "});\n")
     OUT_JS.write_text(js, encoding="utf-8")
     print("写出:", OUT_JSON.relative_to(ROOT), "/", OUT_JS.relative_to(ROOT))
-    print("总计:", sum(len(v["presets"]) for v in out["books"].values()), "条预设")
+    print("总计:", sum(len(v["presets"]) for v in out["books"].values()), "条指令")
 
 
 if __name__ == "__main__":

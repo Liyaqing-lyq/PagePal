@@ -70,7 +70,7 @@ class ColdPipeline:
         # 亲子声线（创新点⑩）默认只作用于热链路朗读：阅读页选中家长音色后，
         # 点"朗读"会用该声音现场合成，可以随时切回系统声音。
         # 冷链路的成片音轨是"烙死"的，一旦用家长音色渲染，切换音色就失效
-        # （用户反馈：切了声音，放出来还是家长的声音）。所以默认用系统音色；
+        # （成片音轨固定后无法随阅读页切换音色）。所以默认用系统音色；
         # 要录一版"家长亲自讲"的成片时，设 PAGEPAL_NARRATOR_CLONE=1 再跑。
         narrator_voice = None
         if os.environ.get("PAGEPAL_NARRATOR_CLONE", "").lower() in ("1", "true", "yes"):

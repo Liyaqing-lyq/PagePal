@@ -24,6 +24,7 @@ from backend import config
 
 _FILE = config.DATA_DIR / "scene_index.json"
 _cache: Optional[dict] = None
+_cache_mtime: float = 0.0
 _lock = threading.Lock()
 
 _PUNCT = re.compile(
@@ -40,10 +41,15 @@ def _norm(s: Any) -> str:
 
 
 def _load() -> dict:
-    global _cache
-    if _cache is None:
+    """读取索引；文件被改动时自动重载，避免「改了 JSON 但旧服务进程一直用内存旧数据」。"""
+    global _cache, _cache_mtime
+    try:
+        mtime = _FILE.stat().st_mtime if _FILE.is_file() else 0.0
+    except OSError:
+        mtime = 0.0
+    if _cache is None or mtime != _cache_mtime:
         with _lock:
-            if _cache is None:
+            if _cache is None or mtime != _cache_mtime:
                 if _FILE.is_file():
                     try:
                         _cache = json.loads(_FILE.read_text(encoding="utf-8"))
@@ -51,6 +57,7 @@ def _load() -> dict:
                         _cache = {"books": {}}
                 else:
                     _cache = {"books": {}}
+                _cache_mtime = mtime
     return _cache
 
 

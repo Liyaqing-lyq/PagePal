@@ -1904,6 +1904,13 @@ function fitHotLayer() {
   l.style.width = r.w + "px"; l.style.height = r.h + "px";
 }
 
+/* 翻页时视频元数据可能还没到（videoWidth 为 0），热点层会先按页图比例画；
+   等元数据就绪后必须按真实视频画布重对齐并重画一次，否则框会一直偏。 */
+$("player").addEventListener("loadedmetadata", () => {
+  const p = book && book.pages && book.pages[pageIdx];
+  if (p && hotspotVideoMode()) paintHotspots(p);
+});
+
 function paintHotspots(p) {
   const layer = $("hot-layer"), hints = $("hot-hints");
   if (!layer || !hints) return;
